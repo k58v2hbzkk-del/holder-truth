@@ -1,0 +1,297 @@
+// Solvania data builder.
+// Runs on GitHub Actions every hour. Pulls Solana's numbers from the CoinGecko API and
+// straight from the Solana chain, pulls real countries' numbers from the World Bank,
+// ranks Solana ("Solvania") among the countries and writes site/data.json.
+// Every number keeps a note of where it came from.
+
+import { writeFile, readFile, mkdir } from 'node:fs/promises'
+
+const CG_KEY = process.env.COINGECKO_API_KEY || ''
+const CG_BASE = process.env.COINGECKO_API_URL || (CG_KEY.startsWith('CG-') && process.env.COINGECKO_DEMO === '1' ? 'https://api.coingecko.com/api/v3' : 'https://pro-api.coingecko.com/api/v3')
+const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
+const OUT = process.env.OUT || 'site/data.json'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const errors = []
+const calls = { coingecko: 0, solana: 0, worldbank: 0 }
+
+async function getJSON(url, opts = {}, tries = 3) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(30_000) })
+      if (r.status === 429) { await sleep(2000 * (i + 1)); continue }
+      if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`)
+      return await r.json()
+    } catch (e) {
+      if (i === tries - 1) throw e
+      await sleep(1200 * (i + 1))
+    }
+  }
+}
+
+// ---------- CoinGecko ----------
+async function cg(path, params = {}) {
+  const q = new URLSearchParams(params)
+  const url = `${CG_BASE}${path}${q.size ? `?${q}` : ''}`
+  const headers = { accept: 'application/json' }
+  if (CG_KEY) headers[/pro-api/.test(CG_BASE) ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key'] = CG_KEY
+  calls.coingecko++
+  await sleep(120)
+  return getJSON(url, { headers })
+}
+
+// ---------- Solana RPC ----------
+async function rpc(method, params = []) {
+  calls.solana++
+  const j = await getJSON(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+  if (j.error) throw new Error(`${method}: ${j.error.message}`)
+  return j.result
+}
+
+// ---------- World Bank ----------
+const WB = 'https://api.worldbank.org/v2'
+async function wbIndicator(code) {
+  calls.worldbank++
+  const j = await getJSON(`${WB}/country/all/indicator/${code}?format=json&mrnev=1&per_page=400`)
+  const rows = Array.isArray(j) ? j[1] || [] : []
+  const out = {}
+  for (const r of rows) if (r.value != null && r.countryiso3code) out[r.countryiso3code] = { v: r.value, year: Number(r.date) }
+  return out
+}
+
+const safe = async (label, fn, fallback = null) => {
+  try { return await fn() } catch (e) { errors.push(`${label}: ${String(e.message || e).slice(0, 200)}`); console.error('!', label, e.message); return fallback }
+}
+
+// Country → CoinGecko vs-currency
+const EURO = 'AUT BEL HRV CYP EST FIN FRA DEU GRC IRL ITA LVA LTU LUX MLT NLD PRT SVK SVN ESP'.split(' ')
+const CURRENCY = {
+  USA: 'usd', ARE: 'aed', ARG: 'ars', AUS: 'aud', BGD: 'bdt', BHR: 'bhd', BRA: 'brl', CAN: 'cad', CHE: 'chf', CHL: 'clp', CHN: 'cny',
+  CZE: 'czk', DNK: 'dkk', GBR: 'gbp', GEO: 'gel', HKG: 'hkd', HUN: 'huf', IDN: 'idr', ISR: 'ils', IND: 'inr', JPN: 'jpy', KOR: 'krw',
+  KWT: 'kwd', LKA: 'lkr', MMR: 'mmk', MEX: 'mxn', MYS: 'myr', NGA: 'ngn', NOR: 'nok', NZL: 'nzd', PHL: 'php', PAK: 'pkr', POL: 'pln',
+  RUS: 'rub', SAU: 'sar', SWE: 'sek', SGP: 'sgd', THA: 'thb', TUR: 'try', UKR: 'uah', VNM: 'vnd', ZAF: 'zar', COL: 'cop', PER: 'pen',
+  EGY: 'egp', KEN: 'kes', GHA: 'ghs', MAR: 'mad', QAT: 'qar', ROU: 'ron', ISL: 'isk', BGR: 'bgn',
+}
+for (const c of EURO) CURRENCY[c] = 'eur'
+
+// Stablecoin mints on Solana (dollar reserves)
+const STABLES = [
+  { sym: 'USDC', mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' },
+  { sym: 'USDT', mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB' },
+  { sym: 'PYUSD', mint: '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo' },
+  { sym: 'USDG', mint: '2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH' },
+]
+
+async function main() {
+  const t0 = Date.now()
+  let prev = null
+  try { prev = JSON.parse(await readFile(OUT, 'utf8')) } catch {}
+
+  // ---------------- Solana, read from the chain ----------------
+  const supply = await safe('rpc getSupply', () => rpc('getSupply', [{ excludeNonCirculatingAccountsList: true }]))
+  const infl = await safe('rpc getInflationRate', () => rpc('getInflationRate'))
+  const votes = await safe('rpc getVoteAccounts', () => rpc('getVoteAccounts'))
+  const perf = await safe('rpc getRecentPerformanceSamples', () => rpc('getRecentPerformanceSamples', [60]))
+  const epoch = await safe('rpc getEpochInfo', () => rpc('getEpochInfo'))
+  const stables = []
+  for (const s of STABLES) {
+    const r = await safe(`rpc getTokenSupply ${s.sym}`, () => rpc('getTokenSupply', [s.mint]))
+    if (r) stables.push({ ...s, amount: Number(r.value.uiAmountString) })
+  }
+
+  const LAMPORTS = 1e9
+  const totalSOL = supply ? supply.value.total / LAMPORTS : null
+  const circSOL = supply ? supply.value.circulating / LAMPORTS : null
+  const stakeLamports = votes ? [...votes.current, ...votes.delinquent].reduce((a, v) => a + v.activatedStake, 0) : null
+  const stakedSOL = stakeLamports != null ? stakeLamports / LAMPORTS : null
+  const validators = votes ? votes.current.length : null
+  const stakedRatio = stakedSOL && totalSOL ? stakedSOL / totalSOL : null
+  const inflationPct = infl ? infl.total * 100 : null
+  const stakingYieldPct = infl && stakedRatio ? (infl.validator / stakedRatio) * 100 : null
+  let txPerDay = null, tps = null
+  if (perf && perf.length) {
+    const secs = perf.reduce((a, p) => a + p.samplePeriodSecs, 0)
+    const nonVote = perf.reduce((a, p) => a + (p.numNonVoteTransactions ?? p.numTransactions), 0)
+    tps = nonVote / secs
+    txPerDay = tps * 86400
+  }
+  const dollarReserves = stables.reduce((a, s) => a + s.amount, 0)
+
+  // ---------------- CoinGecko ----------------
+  const supported = await safe('cg supported_vs_currencies', () => cg('/simple/supported_vs_currencies'), [])
+  const vsList = [...new Set(Object.values(CURRENCY))].filter((c) => supported.includes(c))
+  const solPrice = await safe('cg simple/price solana', () => cg('/simple/price', { ids: 'solana,usd-coin', vs_currencies: ['usd', ...vsList].join(','), include_24hr_change: 'true', include_market_cap: 'true' }))
+  const solUsd = solPrice?.solana?.usd ?? null
+  const solMcap = solPrice?.solana?.usd_market_cap ?? null
+  const global = await safe('cg global', () => cg('/global'))
+
+  // Solana ecosystem "stock market": every token in CoinGecko's Solana Ecosystem category
+  let ecosystem = null
+  await safe('cg coins/markets solana-ecosystem', async () => {
+    let sum = 0, n = 0, vol = 0
+    const top = []
+    for (let page = 1; page <= 4; page++) {
+      const rows = await cg('/coins/markets', { vs_currency: 'usd', category: 'solana-ecosystem', order: 'market_cap_desc', per_page: 250, page })
+      if (!rows.length) break
+      for (const r of rows) {
+        if (!r.market_cap) continue
+        sum += r.market_cap; vol += r.total_volume || 0; n++
+        if (top.length < 10) top.push({ id: r.id, name: r.name, symbol: r.symbol?.toUpperCase(), image: r.image, mcap: r.market_cap, change24h: r.price_change_percentage_24h })
+      }
+      if (rows.length < 250) break
+    }
+    ecosystem = { marketCap: sum, volume24h: vol, tokens: n, top }
+  })
+
+  // Industries: CoinGecko categories that belong to Solana
+  const industries = await safe('cg coins/categories', async () => {
+    const cats = await cg('/coins/categories', { order: 'market_cap_desc' })
+    return cats
+      .filter((c) => /solana/i.test(c.id) && !/^solana-ecosystem$/.test(c.id) && c.market_cap)
+      .slice(0, 8)
+      .map((c) => ({ id: c.id, name: c.name.replace(/\s*\(?Solana\)?\s*/i, ' ').trim() || c.name, mcap: c.market_cap, change24h: c.market_cap_change_24h, volume24h: c.volume_24h }))
+  }, [])
+
+  // On-chain trade: 24h volume across Solana's busiest DEX pools
+  let trade = null
+  await safe('cg onchain pools', async () => {
+    let vol = 0, pools = 0
+    const dexes = {}
+    for (let page = 1; page <= 10; page++) {
+      const j = await cg('/onchain/networks/solana/pools', { page, sort: 'h24_volume_usd_desc' })
+      const data = j.data || []
+      if (!data.length) break
+      for (const p of data) {
+        const v = Number(p.attributes?.volume_usd?.h24 || 0)
+        vol += v; pools++
+        const d = p.relationships?.dex?.data?.id || 'other'
+        dexes[d] = (dexes[d] || 0) + v
+      }
+    }
+    trade = { volume24h: vol, pools, dexes: Object.entries(dexes).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, v]) => ({ id, volume24h: v })) }
+  })
+
+  // Business births: how fast new pools (new "companies") open on Solana
+  let births = null
+  await safe('cg onchain new_pools', async () => {
+    const times = []
+    for (let page = 1; page <= 10; page++) {
+      const j = await cg('/onchain/networks/solana/new_pools', { page })
+      for (const p of j.data || []) { const t = Date.parse(p.attributes?.pool_created_at); if (t) times.push(t) }
+    }
+    if (times.length > 5) {
+      times.sort((a, b) => a - b)
+      const spanMin = (times[times.length - 1] - times[0]) / 60000
+      const perDay = spanMin > 0 ? (times.length / spanMin) * 1440 : null
+      births = { sample: times.length, spanMinutes: spanMin, perDay }
+    }
+  })
+
+  // Currencies: what a year did to each currency against SOL and against the dollar
+  const currencies = {}
+  for (const vs of vsList) {
+    await safe(`cg market_chart ${vs}`, async () => {
+      const usdc = await cg('/coins/usd-coin/market_chart', { vs_currency: vs, days: 365, interval: 'daily' })
+      const sol = await cg('/coins/solana/market_chart', { vs_currency: vs, days: 365, interval: 'daily' })
+      const first = (a) => a?.[0]?.[1], last = (a) => a?.[a.length - 1]?.[1]
+      const u0 = first(usdc.prices), u1 = last(usdc.prices), s0 = first(sol.prices), s1 = last(sol.prices)
+      currencies[vs] = {
+        dollarChange1y: u0 && u1 ? (u1 / u0 - 1) * 100 : null, // how many more local units a dollar costs now
+        solChange1y: s0 && s1 ? (s1 / s0 - 1) * 100 : null,
+        solNow: solPrice?.solana?.[vs] ?? s1 ?? null,
+        spark: (sol.prices || []).filter((_, i, a) => i % 7 === 0 || i === a.length - 1).map((p) => +p[1].toPrecision(5)),
+      }
+    })
+  }
+
+  // ---------------- World Bank: the real countries ----------------
+  const wbCountries = await safe('worldbank countries', async () => {
+    calls.worldbank++
+    const j = await getJSON(`${WB}/country?format=json&per_page=400`)
+    return (j[1] || []).filter((c) => c.region?.id !== 'NA').map((c) => ({ iso3: c.id, iso2: c.iso2Code, name: c.name, region: c.region?.value, income: c.incomeLevel?.value }))
+  }, [])
+  const IND = {
+    reserves: 'FI.RES.TOTL.CD', // total reserves incl. gold, current US$
+    inflation: 'FP.CPI.TOTL.ZG', // consumer price inflation, annual %
+    deposit: 'FR.INR.DPST', // deposit interest rate, %
+    stockcap: 'CM.MKT.LCAP.CD', // market cap of listed domestic companies, US$
+    stocktraded: 'CM.MKT.TRAD.CD', // stocks traded, total value, US$
+    gdp: 'NY.GDP.MKTP.CD', // GDP, current US$
+    population: 'SP.POP.TOTL',
+  }
+  const wb = {}
+  for (const [k, code] of Object.entries(IND)) wb[k] = await safe(`worldbank ${code}`, () => wbIndicator(code), {})
+
+  const countries = wbCountries.map((c) => {
+    const row = { ...c, currency: CURRENCY[c.iso3] || null }
+    for (const k of Object.keys(IND)) if (wb[k]?.[c.iso3]) row[k] = wb[k][c.iso3]
+    return row
+  }).filter((c) => Object.keys(IND).some((k) => c[k]))
+
+  // ---------------- Solvania's numbers & ranks ----------------
+  const solvania = {
+    reserves: dollarReserves || null,
+    inflation: inflationPct,
+    deposit: stakingYieldPct,
+    stockcap: ecosystem ? ecosystem.marketCap : null,
+    stocktraded: trade ? trade.volume24h * 365 : null, // annualised on-chain trading
+  }
+  const higherIsBigger = { reserves: true, inflation: true, deposit: true, stockcap: true, stocktraded: true }
+  const ranks = {}
+  for (const k of Object.keys(solvania)) {
+    const me = solvania[k]
+    if (me == null) continue
+    const list = countries.filter((c) => c[k]).map((c) => ({ iso3: c.iso3, name: c.name, v: c[k].v, year: c[k].year }))
+    list.push({ iso3: 'SOL', name: 'Solvania', v: me, year: new Date().getUTCFullYear() })
+    list.sort((a, b) => (higherIsBigger[k] ? b.v - a.v : a.v - b.v))
+    const pos = list.findIndex((x) => x.iso3 === 'SOL')
+    ranks[k] = { rank: pos + 1, of: list.length, above: list[pos - 1] || null, below: list[pos + 1] || null, window: list.slice(Math.max(0, pos - 6), pos + 7) }
+  }
+
+  const data = {
+    name: 'Solvania',
+    updatedAt: new Date().toISOString(),
+    buildSeconds: Math.round((Date.now() - t0) / 1000),
+    calls,
+    errors,
+    sources: {
+      coingecko: 'Data by CoinGecko API (coingecko.com/en/api)',
+      solana: `Solana mainnet RPC (${new URL(RPC).host})`,
+      worldbank: 'World Bank Open Data (data.worldbank.org), most recent year available per country',
+    },
+    chain: {
+      totalSOL, circSOL, stakedSOL, stakedRatio, validators, delinquent: votes ? votes.delinquent.length : null,
+      inflation: infl, inflationPct, stakingYieldPct, tps, txPerDay, epoch: epoch ? { epoch: epoch.epoch, slot: epoch.absoluteSlot, progress: epoch.slotIndex / epoch.slotsInEpoch } : null,
+      stables, dollarReserves,
+    },
+    market: {
+      solUsd, solMcap, solChange24h: solPrice?.solana?.usd_24h_change ?? null,
+      solShareOfCrypto: global && solMcap ? (solMcap / global.data.total_market_cap.usd) * 100 : null,
+      cryptoMarketCap: global?.data?.total_market_cap?.usd ?? null,
+      ecosystem, industries, trade, births,
+    },
+    currencies,
+    solvania,
+    ranks,
+    countries,
+  }
+
+  // keep last good values if this run lost a source
+  if (prev) {
+    for (const k of Object.keys(data.solvania)) if (data.solvania[k] == null && prev.solvania?.[k] != null) { data.solvania[k] = prev.solvania[k]; data.ranks[k] = prev.ranks?.[k] }
+    if (!Object.keys(data.currencies).length && prev.currencies) data.currencies = prev.currencies
+    if (!data.countries.length && prev.countries) data.countries = prev.countries
+  }
+
+  // a small history of the headline numbers, for trend lines
+  const hist = Array.isArray(prev?.history) ? prev.history : []
+  hist.push({ t: data.updatedAt, sol: solUsd, reserves: data.solvania.reserves, yield: stakingYieldPct, inflation: inflationPct, txPerDay })
+  data.history = hist.slice(-24 * 30)
+
+  await mkdir(OUT.split('/').slice(0, -1).join('/') || '.', { recursive: true })
+  await writeFile(OUT, JSON.stringify(data))
+  console.log(`wrote ${OUT} in ${data.buildSeconds}s · calls ${JSON.stringify(calls)} · errors ${errors.length}`)
+  for (const e of errors) console.log('  -', e)
+}
+
+main().catch((e) => { console.error(e); process.exit(1) })

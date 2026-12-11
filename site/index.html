@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Solvania · Solana, measured like a nation</title>
+<meta name="description" content="The first country report for a blockchain. Solana's treasury, central bank, inflation and stock market, ranked against every country on earth. Live, from CoinGecko, the Solana chain and the World Bank." />
+<meta property="og:title" content="Solvania · Solana, measured like a nation" />
+<meta property="og:description" content="If Solana were a country, how would it rank? Live country report from CoinGecko data and the Solana chain." />
+<meta property="og:image" content="og.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="flag.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400;1,9..144,600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="ribbon">
+  <span class="live"><i></i> Live</span>
+  <span id="updated">Loading the latest numbers…</span>
+  <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg">Data by CoinGecko API</a>
+</div>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <div class="kicker">Country Report · Edition <span id="edition">—</span></div>
+      <h1>The Republic of <em>Solvania</em></h1>
+      <p class="lede">Solana already behaves like a country. It has a currency, a treasury full of dollars, a central bank that pays interest, inflation, a stock market and businesses opening every minute. So we measured it the way the World Bank measures nations, and ranked it against every country on earth.</p>
+      <div class="hero-cta">
+        <a href="#versus" class="btn btn-ink">Solvania vs your country</a>
+        <a href="#passport" class="btn btn-line">Get your passport</a>
+      </div>
+    </div>
+    <aside class="factbox" id="factbox">
+      <div class="flagwrap"><img src="flag.svg" alt="Flag of Solvania" class="flag" /></div>
+      <dl id="facts"></dl>
+    </aside>
+  </div>
+</header>
+
+<main>
+  <section class="wrap" id="headlines-sec">
+    <div class="sec-head"><span class="num">01</span><h2>This hour in Solvania</h2></div>
+    <p class="bulletin" id="bulletin"></p>
+    <div class="headlines" id="headlines"></div>
+  </section>
+
+  <section class="wrap chapter" id="treasury"></section>
+  <section class="wrap chapter" id="centralbank"></section>
+  <section class="wrap chapter" id="mint"></section>
+  <section class="wrap chapter" id="exchange"></section>
+  <section class="wrap chapter" id="streets"></section>
+
+  <section class="wrap" id="versus">
+    <div class="sec-head"><span class="num">07</span><h2>Solvania vs your country</h2></div>
+    <p class="sub">Pick any country. We line it up against Solvania, number for number, using the World Bank's latest figures for that country.</p>
+    <div class="picker">
+      <select id="country"></select>
+      <button class="btn btn-line small" id="share-versus">Share this</button>
+    </div>
+    <div id="versus-body"></div>
+  </section>
+
+  <section class="wrap" id="money">
+    <div class="sec-head"><span class="num">08</span><h2>Your money, this year</h2></div>
+    <p class="sub">The same year looks completely different depending on where you live. Here is what twelve months did to each currency, against the dollar and against SOL.</p>
+    <div class="money" id="money-body"></div>
+  </section>
+
+  <section class="wrap" id="passport">
+    <div class="sec-head"><span class="num">09</span><h2>Citizenship</h2></div>
+    <p class="sub">Every Solana wallet is a citizen of Solvania. Connect yours and sign a free message (no transaction, no fee) to get a passport showing what you hold, valued in your home currency.</p>
+    <div class="passport-row">
+      <div>
+        <button class="btn btn-ink" id="connect">Connect wallet & sign</button>
+        <p class="tiny" id="wallet-note">Works with Phantom, Solflare and Backpack. On a phone, this opens the page inside your wallet's browser.</p>
+      </div>
+      <canvas id="passport-card" width="1200" height="760" aria-label="Your Solvania passport"></canvas>
+    </div>
+    <div class="passport-actions" id="passport-actions" hidden>
+      <button class="btn btn-line small" id="share-passport">Share passport</button>
+    </div>
+  </section>
+
+  <section class="wrap" id="method">
+    <div class="sec-head"><span class="num">10</span><h2>How we measured a blockchain like a country</h2></div>
+    <div class="method" id="method-body"></div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <div><img src="flag.svg" alt="" class="foot-flag" /> <b>Solvania</b> · Solana, measured like a nation</div>
+  <div>Numbers refresh every hour. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a> · Solana mainnet · World Bank Open Data</div>
+  <div>Built by <a href="https://x.com/Tajudeen" target="_blank" rel="noopener">@Tajudeen</a> for Long Tail by CoinGecko API &amp; Superteam. Not financial advice.</div>
+</footer>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
