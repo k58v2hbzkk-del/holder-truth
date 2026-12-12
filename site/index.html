@@ -1,152 +1,115 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Sovereign · If Solana were a country</title>
-<meta name="description" content="If Solana were a country, how would it rank? Its digital dollars, savings interest, money printing and stock market, ranked against every country on earth. Live from CoinGecko, the Solana blockchain and the World Bank." />
-<meta property="og:title" content="Sovereign · If Solana were a country" />
-<meta property="og:description" content="If Solana were a country, how would it rank? A live country report from CoinGecko data and the Solana chain." />
-<meta property="og:image" content="og.png" />
-<meta name="twitter:card" content="summary_large_image" />
-<meta name="theme-color" content="#0D0C0B" />
-<link rel="icon" href="flag.svg" />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Fraunces:ital,opsz,wght@1,9..144,500;1,9..144,700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="style.css" />
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Holder Truth · price shows what happened, holders show who stayed</title>
+<meta name="description" content="Every hour, Solana's busiest tokens: what the price did next to what the number of holders did. When they disagree, you see it first. Data by CoinGecko API.">
+<meta property="og:title" content="Holder Truth">
+<meta property="og:description" content="Price shows what happened. Holders show who stayed. Solana's busiest tokens, every hour.">
+<meta property="og:image" content="og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0D0C0B">
+<link rel="alternate" type="application/rss+xml" title="Holder Truth alerts" href="alerts.xml">
+<link rel="preload" href="fonts/unbounded-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- ============ THE MINT: coin carousel (the reference's can lineup) ============ -->
-<section class="mint" id="mint">
-  <div class="stage-bg"></div>
-  <div class="flood" id="flood"></div>
-  <canvas id="coins"></canvas>
-  <div class="dust"></div>
+<header class="top">
+  <a class="brand" href="#">HOLDER TRUTH</a>
+  <nav><a href="#board">Board</a><a href="#alerts">Alerts</a><a href="#wallet">My wallet</a><a href="#how">How it works</a></nav>
+  <a class="pill" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko</a>
+</header>
 
-  <header class="topbar">
-    <div class="live"><i></i><span id="updated">Live edition</span></div>
-    <a class="brand" href="#mint"><img src="flag.svg" alt="" /> SOVEREIGN</a>
-    <a class="cg" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>
-  </header>
-
-  <div class="intro" id="intro">
-    <div class="kicker">Sovereign · live country report</div>
-    <h1>If Solana<br />were a country</h1>
-    <p>We measured Solana the way the World Bank measures countries. Five numbers, five coins, ranked against the whole world.</p>
+<section class="hero" id="hero">
+  <div class="arc" aria-hidden="true"><i></i></div>
+  <div class="hero-copy">
+    <p class="live"><span class="dot"></span><span id="updated">Live · updates every hour</span></p>
+    <h1 class="word">HOLDER TRUTH</h1>
+    <p class="lede">Price shows what happened. <em>Holders</em> show who stayed.</p>
+    <div class="cta"><a class="btn gold" href="#board">See today's board</a><a class="btn ghost" href="#wallet">Check my wallet</a></div>
   </div>
-
-  <div class="podium" id="podium">
-    <button class="nav prev" id="prev" aria-label="Previous coin">‹</button>
-    <div class="plaque">
-      <div class="p-num" id="p-num">01</div>
-      <div class="p-title" id="p-title">Digital dollars</div>
-      <div class="p-stat" id="p-stat">—</div>
-      <button class="open" id="open">See the ranking</button>
-    </div>
-    <button class="nav next" id="next" aria-label="Next coin">›</button>
-  </div>
-  <div class="podium-glow" id="podium-glow"></div>
-
-  <!-- detail view (the reference's colour-flooded product page) -->
-  <article class="detail" id="detail" aria-hidden="true">
-    <button class="back" id="back">← All coins</button>
-    <div class="d-scroll">
-      <div class="d-kicker" id="d-kicker"></div>
-      <h2 class="d-title" id="d-title"></h2>
-      <div class="d-stat" id="d-stat"></div>
-      <div class="d-label" id="d-label"></div>
-      <div class="d-rank" id="d-rank"></div>
-      <p class="d-between" id="d-between"></p>
-      <div class="d-text" id="d-text"></div>
-      <div id="d-ladder"></div>
-      <div class="d-src" id="d-src"></div>
-      <button class="share-btn" id="d-share">Share this coin</button>
-    </div>
-  </article>
-  <nav class="dots" id="dots" aria-label="Coins"></nav>
-  <div class="scroll-hint" id="scroll-hint">Scroll for the full report ↓</div>
+  <div class="skyline" id="skyline" aria-label="Each bar is a token"></div>
+  <div class="tip" id="tip" hidden></div>
+  <p class="sky-key">Each bar is a token. <b>Height</b> is what its price did this week. <b>The light on top</b> is what its holders did: <span class="k up">gold</span> more people, <span class="k down">red</span> people leaving.</p>
 </section>
 
-<main class="report">
-  <section class="wrap" id="bulletin-sec">
-    <div class="sec-head"><span>01</span><h2>Solana right now</h2></div>
-    <p class="bulletin" id="bulletin">Printing the latest edition…</p>
-    <div class="headlines" id="headlines"></div>
-  </section>
+<section class="band" id="bulletin">
+  <p class="kick">This week on Solana</p>
+  <h2 class="big" id="headline">Loading this hour's numbers…</h2>
+  <div class="bento stats" id="stats"></div>
+</section>
 
+<section class="band" id="board">
+  <div class="sec-head">
+    <div><p class="kick">The board</p><h2>Every token, price next to people.</h2></div>
+    <p class="note">Tap any token to see the full story.</p>
+  </div>
+  <div class="filters" id="filters" role="tablist"></div>
+  <div class="bento cards" id="cards"></div>
+</section>
 
-  <section class="wrap" id="moves">
-    <div class="sec-head"><span>02</span><h2>Rank moves</h2></div>
-    <p class="sub">Country numbers stay the same all year. Solana's change every hour. When Solana passes a country, or a country passes Solana, it shows up here. <a href="moves.xml">RSS</a> · <a href="moves.json">JSON</a></p>
-    <div class="moves" id="moves-body"></div>
-    <h3 class="h3">The race</h3>
-    <div class="race" id="race-body"></div>
-  </section>
+<section class="band split" id="alerts">
+  <div class="panel shape-a">
+    <p class="kick">Alerts</p>
+    <h2>The moment a story changes.</h2>
+    <p>When a token starts pumping while people leave, or people pile in while the price sleeps, it lands here. Take it anywhere.</p>
+    <div class="row"><a class="btn small" href="alerts.xml">RSS feed</a><a class="btn small" href="alerts.json">JSON feed</a></div>
+    <ol class="feed" id="feed"></ol>
+  </div>
+  <div class="panel shape-b" id="weekly">
+    <p class="kick">Weekly report</p>
+    <h2 id="w-title">This week</h2>
+    <div id="w-lines" class="w-lines"></div>
+    <div class="row"><button class="btn small" id="copy-thread">Copy as X thread</button><a class="btn small ghost" id="post-x" target="_blank" rel="noopener">Post on X</a></div>
+  </div>
+</section>
 
-  <section class="wrap" id="weekly">
-    <div class="sec-head"><span>03</span><h2>This week in Solana</h2></div>
-    <p class="sub">Written automatically from the week's numbers. Copy it straight to X.</p>
-    <div class="weekly" id="weekly-body"></div>
-  </section>
-
-  <section class="wrap" id="factbook">
-    <div class="sec-head"><span>04</span><h2>Factbook</h2></div>
-    <div class="factbook">
-      <img src="flag.svg" alt="Flag of Solana" class="fb-flag" />
-      <dl id="facts"></dl>
+<section class="band" id="wallet">
+  <div class="wallet panel shape-c">
+    <div>
+      <p class="kick">My wallet</p>
+      <h2>Are people leaving the coins <em>you</em> hold?</h2>
+      <p>Connect a Solana wallet and sign one message. We read your token balances straight from the chain and match them against today's board. Nothing is sent, nothing is stored.</p>
+      <button class="btn gold" id="connect">Connect wallet</button>
+      <p class="fine" id="w-status"></p>
     </div>
-  </section>
+    <div class="mine" id="mine"><p class="empty">Your coins show up here.</p></div>
+  </div>
+</section>
 
-  <section class="wrap" id="versus">
-    <div class="sec-head"><span>05</span><h2>Solana vs your country</h2></div>
-    <p class="sub">Pick your country and see how it stacks up against Solana, number for number.</p>
-    <div class="picker"><select id="country"></select><button class="share-btn" id="share-versus">Share this</button></div>
-    <div id="versus-body"></div>
-  </section>
+<section class="band" id="embed">
+  <div class="sec-head"><div><p class="kick">Badges</p><h2>Put the truth next to your chart.</h2></div><p class="note">Every token has a live badge. Paste it in a README, a site or a Notion page.</p></div>
+  <div class="emb" id="emb"></div>
+</section>
 
-  <section class="wrap" id="money">
-    <div class="sec-head"><span>06</span><h2>Your money, this year</h2></div>
-    <p class="sub">Same year, different story. Here is what the last 12 months did to each currency, against the US dollar and against SOL.</p>
-    <div class="money" id="money-body"></div>
-  </section>
+<section class="band" id="how">
+  <div class="sec-head"><div><p class="kick">How it works</p><h2>Two numbers, one question.</h2></div></div>
+  <div class="bento how">
+    <div class="cell"><b>1 · Pick the tokens</b><p>Every hour we take Solana's trending and busiest pools from CoinGecko and keep the ~80 most traded real tokens. Dollar coins and wrapped SOL are left out.</p></div>
+    <div class="cell"><b>2 · Two histories</b><p>For each one, CoinGecko gives us 30 days of holder counts and 30 days of daily prices. We line them up week against week.</p></div>
+    <div class="cell"><b>3 · Read the gap</b><p>Price up while holders fall: people are leaving while it pumps. Holders up while price sleeps: quiet buying. Both up: real growth.</p></div>
+    <div class="cell"><b>4 · Check the chain</b><p>Who holds it comes from CoinGecko's top holders. Then we ask Solana itself for the largest accounts and total supply, and show both numbers side by side.</p></div>
+  </div>
+  <p class="fine center">Not financial advice. A signal is a question to ask, not an answer.</p>
+</section>
 
-  <section class="wrap" id="passport">
-    <div class="sec-head"><span>07</span><h2>Your passport</h2></div>
-    <p class="sub">Everyone with a Solana wallet is a citizen. Connect yours and sign a free message (no fee, nothing moves) to get your passport: what you hold, in your own money.</p>
-    <div class="passport-row">
-      <div>
-        <button class="share-btn big" id="connect">Connect wallet &amp; sign</button>
-        <p class="tiny">Works with Phantom, Solflare and Backpack. On a phone, this opens the page inside your wallet's browser.</p>
-        <div class="passport-actions" id="passport-actions" hidden><button class="share-btn" id="share-passport">Share passport</button></div>
-      </div>
-      <canvas id="passport-card" width="1200" height="760" aria-label="Your Solana passport"></canvas>
-    </div>
-  </section>
-
-
-  <section class="wrap" id="embed">
-    <div class="sec-head"><span>08</span><h2>Put Solana's rank on your site</h2></div>
-    <p class="sub">Live badges for newsletters, blogs and READMEs. They update every hour by themselves.</p>
-    <div class="embeds" id="embed-body"></div>
-  </section>
-
-  <section class="wrap" id="method">
-    <div class="sec-head"><span>09</span><h2>How it works</h2></div>
-    <div class="method" id="method-body"></div>
-  </section>
-</main>
-
-<footer class="wrap foot">
-  <div><img src="flag.svg" alt="" class="foot-flag" /> <b>Sovereign</b> · if Solana were a country</div>
-  <div>Numbers refresh every hour. <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a> · Solana blockchain · World Bank Open Data</div>
-  <div>Built by <a href="https://x.com/Tajudeen" target="_blank" rel="noopener">@Tajudeen</a> for Long Tail by CoinGecko API &amp; Superteam. Not financial advice.</div>
+<footer class="foot">
+  <span>HOLDER TRUTH</span>
+  <span>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a> · checks on Solana mainnet</span>
+  <span>Built by <a href="https://x.com/Tajudeen" target="_blank" rel="noopener">@Tajudeen</a> · <a href="https://github.com/k58v2hbzkk-del/solvania" target="_blank" rel="noopener">code</a></span>
 </footer>
 
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <article class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="s-title">
+    <button class="x" data-close aria-label="Close">×</button>
+    <div id="s-body"></div>
+  </article>
+</div>
 <div class="toast" id="toast"></div>
+
 <script src="app.js"></script>
-<script type="module" src="coins.js"></script>
 </body>
 </html>

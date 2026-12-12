@@ -1,90 +1,90 @@
-# Sovereign · If Solana were a country
+# Holder Truth
 
-**Live:** https://k58v2hbzkk-del.github.io/solvania/  
-**Track:** Long Tail · Analytics, Data & Media (CoinGecko API × Superteam)
+**Price shows what happened. Holders show who stayed.**
 
-Solana already behaves like a country. It has its own currency, a treasury full of dollars, a central bank that pays interest, a money printer, a stock market and new businesses opening every minute.
+Live: https://k58v2hbzkk-del.github.io/solvania/
 
-**Sovereign** is a live country report for Solana. Every hour it measures Solana the way the World Bank measures nations, and ranks it against every country on earth:
+A chart tells you a token went up 40%. It doesn't tell you if more people bought in, or if the same few wallets pushed it while everyone else walked out. Holder Truth puts the two side by side for Solana's busiest tokens, every hour, and flags the ones where they disagree.
 
-| Solana's… | is measured from… | and compared with each country's… |
-|---|---|---|
-| **Treasury** | dollar stablecoins on Solana (USDC, USDT, PYUSD, USDG), read from the chain | foreign reserves |
-| **Central bank rate** | staking yield (validator inflation ÷ staked share), read from the chain | interest banks pay on deposits |
-| **Money printing** | SOL inflation rate, read from the chain | consumer price inflation |
-| **Stock exchange** | market cap of every token in CoinGecko's Solana Ecosystem category | market cap of listed companies |
-| **Trading** | 24h volume of Solana's top DEX pools on CoinGecko, at a yearly pace | value of stocks traded |
-| **The streets** | non-vote transactions per day (chain) and new pools per day (CoinGecko) | — |
+- **Leaving while it pumps**: price up 10%+ this week, holder count going down.
+- **Price up, people flat**: price up 15%+, holders barely moving.
+- **Quiet buying**: holders up 3%+ while the price sleeps.
+- **Real growth**: price and people both up.
+- **Fading**: both going down.
 
-It turns those numbers into things people **read, watch and share**:
+Built for Long Tail (CoinGecko API × Superteam), Analytics, Data & Media track. Built Dec 11–12, 2026.
 
-- **Solana right now**: an auto-written bulletin plus headline cards ("If Solana were a country, its digital dollars would rank #N of M…"), each one a shareable image.
-- **Rank moves**: every time Solana passes, or is passed by, a country, it lands in a live feed (also as [RSS](site/moves.xml) and JSON). A race board shows how far Solana is from the next country on every table.
-- **This week in Solana**: an automatic weekly report, ready to copy as an X thread.
-- **Live badges**: embeddable SVG badges ("Solana · Dollar reserves #78 of 183") for newsletters, blogs and READMEs, refreshed hourly.
-- **Five coins** (digital dollars, savings interest, money printing, stock market, trading): tap one for Solana's rank and the countries just above and below it.
-- **Solana vs your country**: pick any country for a head-to-head scorecard, then share it as an image.
-- **Your money, this year**: what twelve months did to 50+ currencies, against the dollar and against SOL.
-- **Citizenship**: connect a Solana wallet, sign a free message, and get a passport showing your holdings valued in your home currency.
+## What's on the site
 
-> Screenshots: see [`docs/`](docs/) (added after the first live edition).
+- **Skyline**: each bar in the hero is a real token. Height = price change this week; the light on top = holder change (gold = more people, red = people leaving).
+- **Bulletin**: the week in one sentence, e.g. "12 of 29 Solana tokens that pumped this week lost holders while doing it."
+- **Board**: every token with its signal, 7-day price vs 7-day holders, and a two-line sparkline. Filter by signal.
+- **Token page**: 30-day price and holder lines on one chart, top 10 holders with buys/sells and profit, top-10 concentration from CoinGecko next to the same number read from Solana, and whether the token can still be minted or frozen.
+- **Alerts**: a new line every time a token flips into "leaving while it pumps" or "quiet buying". Also as RSS (`alerts.xml`) and JSON (`alerts.json`).
+- **Weekly report**: auto-written, with "Copy as X thread".
+- **My wallet**: connect Phantom, Solflare or Backpack, sign one message, and see the signal for every board token you hold.
+- **Badges**: a live SVG badge per token (`badge/<mint>.svg`) to paste into a README or site.
+- **Share card**: a 1200×675 image of any token's signal, made in the browser.
 
 ## How CoinGecko API is used
 
-CoinGecko data drives every market number on the page. The data pipeline (`scripts/build-data.mjs`) calls:
+Everything runs on the CoinGecko on-chain (GeckoTerminal) endpoints, Pro API, network `solana`:
 
-- `/simple/supported_vs_currencies` and `/simple/price` for SOL's price and market cap in every supported currency.
-- `/coins/{solana,usd-coin}/market_chart` (365 days, per currency) to show what a year did to each currency against the dollar and against SOL.
-- `/coins/markets?category=solana-ecosystem` (all pages) to value **Solana's stock exchange**.
-- `/coins/categories` for Solana's **industries** (sector market caps and 24h changes).
-- `/onchain/networks/solana/pools` (top pools by 24h volume) for **trading**, plus which DEXes carry it.
-- `/onchain/networks/solana/new_pools` to estimate **new businesses per day**.
-- `/global` for Solana's share of the whole crypto market.
+| Endpoint | What it gives us |
+|---|---|
+| `/onchain/networks/solana/trending_pools` (pages 1–5) | The tokens people are trading right now |
+| `/onchain/networks/solana/pools?sort=h24_volume_usd_desc` (pages 1–4) | The busiest pools by 24h volume |
+| `/onchain/networks/solana/tokens/multi/{addresses}` | Name, symbol, logo, price, market cap, 30 at a time |
+| `/onchain/networks/solana/tokens/{address}/holders_chart?days=30` | **Holder count over 30 days**, the core of the product |
+| `/onchain/networks/solana/tokens/{address}/ohlcv/day` | 31 daily candles to line price up against holders |
+| `/onchain/networks/solana/tokens/{address}/info` | Top-10 holder share, GT score, mint and freeze authority |
+| `/onchain/networks/solana/tokens/{address}/top_holders?include_pnl_details=true` | Top 10 wallets: share, value, buy/sell counts, profit |
 
-Every CoinGecko figure is attributed on the page ("Data by CoinGecko API", linked), and each chapter names the exact endpoint behind it.
+About 300 calls per hourly run. Token info and top holders refresh every 3 hours. "Data by CoinGecko API" is shown in the header, footer, every token page, the feeds and the badges.
 
 ## How Solana is used
 
-1. **On-chain data, read straight from Solana mainnet via RPC** every hour:
-   - `getTokenSupply` for each dollar stablecoin mint → the Treasury
-   - `getInflationRate`, `getSupply`, `getVoteAccounts` → inflation, staked share, staking yield, validator count
-   - `getRecentPerformanceSamples` → non-vote transactions per second and per day
-   - `getEpochInfo` → current epoch
-2. **Wallets**: the Citizenship section connects Phantom, Solflare or Backpack, asks the wallet to **sign a message** (free, no transaction), then reads the wallet's SOL and stablecoin balances on-chain (`getBalance`, `getTokenAccountsByOwner` for Token and Token-2022) and values them in the visitor's home currency with CoinGecko prices.
+- **On-chain check**: for each token, the builder calls Solana mainnet `getTokenSupply` and `getTokenLargestAccounts` and works out what share the 10 largest accounts hold. The token page shows that next to CoinGecko's top-10 number, so you can see both.
+- **My wallet**: the browser connects to a Solana wallet, asks for a `signMessage` (free, no transaction), then reads the wallet's token accounts with `getTokenAccountsByOwner` (SPL Token and Token-2022) and matches them to the board.
+- Links on every token go to Solscan and GeckoTerminal.
 
-## Setup
+## How it runs
 
-Needs Node 22+.
+No server. A GitHub Actions workflow (`.github/workflows/publish.yml`) runs every hour:
+
+1. Downloads the previous `data.json` from the live site (for alerts and history).
+2. Runs `node scripts/build-data.mjs` with the `COINGECKO_API_KEY` secret.
+3. Deploys `site/` (static HTML/CSS/JS + `data.json`, feeds and badges) to GitHub Pages.
+
+## Run it yourself
+
+Needs Node 22+ and a CoinGecko API key with on-chain holder data (Analyst plan or above).
 
 ```bash
-git clone https://github.com/k58v2hbzkk-del/solvania && cd solvania
-cp .env.example .env        # add your CoinGecko API key
-npm run build               # writes site/data.json
+git clone https://github.com/k58v2hbzkk-del/solvania.git holder-truth
+cd holder-truth
+cp .env.example .env        # put your COINGECKO_API_KEY in .env
+npm run build               # writes site/data.json, alerts, badges (~5–10 min)
 npm run serve               # http://localhost:8080
 ```
 
-No dependencies to install: it uses Node's built-in `fetch`.
+To deploy your own copy: fork, add `COINGECKO_API_KEY` under Settings → Secrets and variables → Actions, and set Pages source to GitHub Actions.
 
-### Deploying (how the live site works)
+## Signal rules
 
-`.github/workflows/publish.yml` runs every hour on GitHub Actions. It rebuilds `site/data.json` from CoinGecko, Solana and the World Bank, then publishes `site/` to GitHub Pages. To run your own copy:
+7-day change in price (`p`) and holder count (`h`):
 
-1. Fork the repo.
-2. **Settings → Pages → Source: GitHub Actions**.
-3. **Settings → Secrets and variables → Actions → New secret**: `COINGECKO_API_KEY`. Optionally add `SOLANA_RPC_URL`.
-4. Run the **publish** workflow once from the Actions tab.
+| Signal | Rule |
+|---|---|
+| Leaving while it pumps | p ≥ 10% and h < 0 |
+| Price up, people flat | p ≥ 15% and h < 2% |
+| Quiet buying | p ≤ 5% and h ≥ 3% |
+| Real growth | p ≥ 10% and h ≥ 2% |
+| Fading | p ≤ −10% and h < 0 |
+| Steady | anything else |
 
-The key lives only in GitHub Secrets. It never reaches the browser and is never committed.
+Tokens with fewer than 500 holders or under 8 days of holder history are left out (copycats and brand-new launches). Dollar coins, wrapped SOL and liquid-staked SOL are skipped.
 
-## Method and honesty
-
-- Country figures come from the **World Bank Open Data API** (`FI.RES.TOTL.CD`, `FR.INR.DPST`, `FP.CPI.TOTL.ZG`, `CM.MKT.LCAP.CD`, `CM.MKT.TRAD.CD`, `NY.GDP.MKTP.CD`). Each country uses its most recent published year, shown next to every comparison.
-- These are **mirrors, not audits**. A stablecoin isn't a central-bank reserve, staking isn't a bank deposit, and token supply growth isn't consumer inflation. Each plays the same role in Solana's economy, and the page says so.
-- If a source fails in a given hour, the last good value is kept and the page notes it. No numbers are typed in by hand.
-- Not financial advice.
-
-## Built during the hackathon
-
-Everything in this repo was built from 11 December 2026 for Long Tail.
+Not financial advice. A signal is a question to ask, not an answer.
 
 Built by [@Tajudeen](https://x.com/Tajudeen).

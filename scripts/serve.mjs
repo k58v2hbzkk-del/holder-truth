@@ -9,4 +9,4 @@ createServer(async (req, res) => {
   const file = join(root, path.endsWith('/') ? path + 'index.html' : path)
   try { res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' }); res.end(await readFile(file)) }
   catch { res.writeHead(404); res.end('not found') }
-}).listen(process.env.PORT || 8080, () => console.log(`Sovereign on http://localhost:${process.env.PORT || 8080}`))
+}).listen(process.env.PORT || 8080, () => console.log(`Holder Truth on http://localhost:${process.env.PORT || 8080}`))

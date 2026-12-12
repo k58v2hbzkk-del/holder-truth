@@ -39,7 +39,7 @@ async function cg(path, params = {}) {
 }
 async function rpc(method, params = []) {
   calls.solana++
-  await sleep(150)
+  await sleep(1500)
   const j = await getJSON(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
   if (j.error) throw new Error(`${method}: ${j.error.message}`)
   return j.result
@@ -59,13 +59,14 @@ const r1 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10)
 
 function classify(price7, holders7) {
   if (price7 == null || holders7 == null) return 'unknown'
-  if (price7 >= 10 && holders7 <= -2) return 'leaving' // pumping while people leave
-  if (price7 <= 5 && holders7 >= 5) return 'quiet' // people piling in while the price sleeps
+  if (price7 >= 10 && holders7 < 0) return 'leaving' // pumping while people leave
+  if (price7 >= 15 && holders7 < 2) return 'flat' // price running, people not coming
+  if (price7 <= 5 && holders7 >= 3) return 'quiet' // people piling in while the price sleeps
   if (price7 >= 10 && holders7 >= 2) return 'growth' // price and people both rising
-  if (price7 <= -10 && holders7 <= -2) return 'fading' // both falling
+  if (price7 <= -10 && holders7 < 0) return 'fading' // both falling
   return 'steady'
 }
-const SIGNAL_TEXT = { leaving: 'Leaving while it pumps', quiet: 'Quiet buying', growth: 'Real growth', fading: 'Fading', steady: 'Steady', unknown: 'Not enough data' }
+const SIGNAL_TEXT = { leaving: 'Leaving while it pumps', flat: 'Price up, people flat', quiet: 'Quiet buying', growth: 'Real growth', fading: 'Fading', steady: 'Steady', unknown: 'Not enough data' }
 
 async function main() {
   const t0 = Date.now()
@@ -144,11 +145,12 @@ async function main() {
     }
     tok.chainTop10 = was?.chainTop10 ?? null
     tok.chainAt = was?.chainAt ?? null
+    if ((tok.holders ?? 0) < 500 || tok.seriesHolders.length < 8) continue // copycats and brand-new tokens: not enough history to tell a story
     tokens.push(tok)
   }
 
   // ---------- 4. Solana check: top-10 wallets' share read straight from the chain ----------
-  const needChain = tokens.filter((t) => !t.chainAt || now - Date.parse(t.chainAt) > 6 * 3600e3).slice(0, 30)
+  const needChain = tokens.filter((t) => !t.chainAt || now - Date.parse(t.chainAt) > 6 * 3600e3).slice(0, 12)
   for (const tok of needChain) {
     await safe(`rpc concentration ${tok.symbol}`, async () => {
       const sup = await rpc('getTokenSupply', [tok.address])
@@ -165,7 +167,7 @@ async function main() {
   const med = (arr) => { const v = arr.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null }
   const market = {
     tracked: tokens.length, scored: scored.length,
-    leaving: count('leaving'), quiet: count('quiet'), growth: count('growth'), fading: count('fading'), steady: count('steady'),
+    leaving: count('leaving'), flat: count('flat'), quiet: count('quiet'), growth: count('growth'), fading: count('fading'), steady: count('steady'),
     pumping: scored.filter((t) => t.price7 >= 10).length,
     pumpingWithoutPeople: scored.filter((t) => t.price7 >= 10 && t.holders7 < 0).length,
     medianHolders7: med(scored.map((t) => t.holders7)), medianPrice7: med(scored.map((t) => t.price7)),
@@ -208,7 +210,7 @@ async function main() {
     market, tokens, events: allEvents, report,
   }
   const hist = Array.isArray(prev?.history) ? prev.history : []
-  hist.push({ t: nowIso, leaving: market.leaving, quiet: market.quiet, growth: market.growth, fading: market.fading, scored: market.scored })
+  hist.push({ t: nowIso, leaving: market.leaving, flat: market.flat, quiet: market.quiet, growth: market.growth, fading: market.fading, scored: market.scored })
   data.history = hist.slice(-24 * 30)
 
   // ---------- 8. write data, feeds, badges ----------
@@ -218,7 +220,7 @@ async function main() {
   const x = (t) => String(t).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]))
   await writeFile(`${dir}/alerts.json`, JSON.stringify({ updatedAt: nowIso, source: 'Holder Truth · data by CoinGecko API', alerts: allEvents }, null, 1))
   await writeFile(`${dir}/alerts.xml`, `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Holder Truth · Solana alerts</title><link>${SITE}</link><description>When a Solana token pumps while holders leave, or holders pile in while the price sleeps. Data by CoinGecko API.</description>${allEvents.slice(0, 50).map((e) => `<item><title>${x(e.text)}</title><link>${SITE}?t=${e.address}</link><guid isPermaLink="false">${e.address}-${e.t}</guid><pubDate>${new Date(e.t).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`)
-  const COLOR = { leaving: '#E07A5F', quiet: '#E8B84A', growth: '#F3ECDF', fading: '#8F8778', steady: '#8F8778', unknown: '#8F8778' }
+  const COLOR = { leaving: '#E07A5F', flat: '#C9925A', quiet: '#E8B84A', growth: '#F3ECDF', fading: '#8F8778', steady: '#8F8778', unknown: '#8F8778' }
   for (const t of tokens) {
     const left = `$${t.symbol} · Holder Truth`, right = `${t.signalText}${t.holders7 != null ? ` · holders ${sg(t.holders7)}` : ''}`
     const lw = Math.round(left.length * 6.6 + 22), rw = Math.round(right.length * 6.8 + 22)

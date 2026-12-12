@@ -1,8 +1,8 @@
 {
-  "name": "sovereign",
+  "name": "holder-truth",
   "version": "1.0.0",
   "private": true,
-  "description": "If Solana were a country. A live country report built from CoinGecko API data, the Solana chain and the World Bank.",
+  "description": "Price shows what happened, holders show who stayed. Solana tokens where price and holders disagree, every hour, from the CoinGecko API.",
   "type": "module",
   "scripts": {
     "build": "node --env-file-if-exists=.env scripts/build-data.mjs",
