@@ -292,6 +292,16 @@ async function main() {
   await writeFile(OUT, JSON.stringify(data))
   console.log(`wrote ${OUT} in ${data.buildSeconds}s · calls ${JSON.stringify(calls)} · errors ${errors.length}`)
   for (const e of errors) console.log('  -', e)
+  // readable summary in the Actions log, so every edition can be checked without opening the site
+  const r = (k) => (data.ranks[k] ? `#${data.ranks[k].rank}/${data.ranks[k].of} (above ${data.ranks[k].below?.name}, below ${data.ranks[k].above?.name})` : '-')
+  console.log('SUMMARY', JSON.stringify({
+    sol: solUsd, share: data.market.solShareOfCrypto, validators, stakedRatio, inflationPct, stakingYieldPct, tps, txPerDay,
+    stables: stables.map((s) => `${s.sym}:${Math.round(s.amount)}`), ecosystem: ecosystem && { mcap: ecosystem.marketCap, tokens: ecosystem.tokens, top: ecosystem.top.slice(0, 5).map((t) => t.symbol) },
+    industries: industries.map((i) => `${i.name}:${Math.round(i.mcap / 1e6)}M`), trade: trade && { vol: trade.volume24h, pools: trade.pools }, births,
+    currencies: Object.keys(currencies).length, countries: countries.length, solvania: data.solvania,
+  }))
+  for (const k of Object.keys(data.ranks)) console.log('RANK', k, r(k))
+  const ngn = currencies.ngn; if (ngn) console.log('NGN', JSON.stringify({ d: ngn.dollarChange1y, s: ngn.solChange1y, now: ngn.solNow }))
 }
 
 main().catch((e) => { console.error(e); process.exit(1) })
