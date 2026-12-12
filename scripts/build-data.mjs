@@ -53,8 +53,9 @@ const SKIP = new Set([
   '7dHbWXmci3dT8UFYWYZweBLXgycu7Y3iL6trKn1Y7ARj', '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh', '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs',
   'cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij',
 ])
-const STABLE_SYMBOL = /^(usd|usdc|usdt|pyusd|usdg|usds|eurc|dai|fdusd|usde)$/i
+const STABLE_SYMBOL = /usd|^(eurc|dai)$/i // any dollar coin (USDC, hyUSD, sUSD…)
 const pct = (a, b) => (a != null && b != null && b !== 0 ? ((a - b) / Math.abs(b)) * 100 : null)
+const short = (a) => `${a.slice(0, 4)}…${a.slice(-4)}`
 const r1 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10)
 
 function classify(price7, holders7) {
@@ -66,7 +67,7 @@ function classify(price7, holders7) {
   if (price7 <= -10 && holders7 < 0) return 'fading' // both falling
   return 'steady'
 }
-const SIGNAL_TEXT = { leaving: 'Leaving while it pumps', flat: 'Price up, people flat', quiet: 'Quiet buying', growth: 'Real growth', fading: 'Fading', steady: 'Steady', unknown: 'Not enough data' }
+const SIGNAL_TEXT = { spike: 'Holder spike', leaving: 'Leaving while it pumps', flat: 'Price up, people flat', quiet: 'Quiet buying', growth: 'Real growth', fading: 'Fading', steady: 'Steady', unknown: 'Not enough data' }
 
 async function main() {
   const t0 = Date.now()
@@ -82,14 +83,15 @@ async function main() {
       const base = p.relationships?.base_token?.data?.id?.replace(/^solana_/, '')
       if (!base || SKIP.has(base)) continue
       const v = Number(p.attributes?.volume_usd?.h24 || 0), liq = Number(p.attributes?.reserve_in_usd || 0)
-      const cur = pool.get(base) || { volume: 0, liquidity: 0, sources: new Set() }
+      const cur = pool.get(base) || { volume: 0, liquidity: 0, sources: new Set(), pool: null, poolVol: -1 }
       cur.volume += v; cur.liquidity = Math.max(cur.liquidity, liq); cur.sources.add(src)
+      if (v > cur.poolVol && p.attributes?.address) { cur.pool = p.attributes.address; cur.poolVol = v }
       pool.set(base, cur)
     }
   }
   for (let page = 1; page <= 5; page++) addPools((await safe(`trending_pools p${page}`, () => cg('/onchain/networks/solana/trending_pools', { page, duration: '24h' })))?.data, 'trending')
   for (let page = 1; page <= 4; page++) addPools((await safe(`pools p${page}`, () => cg('/onchain/networks/solana/pools', { page, sort: 'h24_volume_usd_desc' })))?.data, 'volume')
-  let universe = [...pool.entries()].filter(([, v]) => v.liquidity >= 50_000).sort((a, b) => b[1].volume - a[1].volume).map(([address, v]) => ({ address, volume24h: v.volume, liquidity: v.liquidity, trending: v.sources.has('trending') }))
+  let universe = [...pool.entries()].filter(([, v]) => v.liquidity >= 50_000).sort((a, b) => b[1].volume - a[1].volume).map(([address, v]) => ({ address, volume24h: v.volume, liquidity: v.liquidity, trending: v.sources.has('trending'), pool: v.pool }))
 
   // ---------- 2. names, prices and logos, 30 at a time ----------
   const meta = {}
@@ -105,6 +107,7 @@ async function main() {
 
   // ---------- 3. per token: holders over time, price over time, who holds it ----------
   const now = Date.now()
+  const nowIsoRun = new Date(now).toISOString()
   const tokens = []
   for (const u of universe) {
     const m = meta[u.address] || {}, was = prevTokens[u.address]
@@ -129,23 +132,51 @@ async function main() {
     tok.seriesHolders = hl.slice(-30).map(([t, n]) => [Math.round(t / 1000), n])
     tok.seriesPrice = pl.slice(-31).map(([t, p]) => [Math.round(t / 1000), +p.toPrecision(5)])
 
-    // token info + top holders, refreshed every ~3 hours
+    if ((tok.holders ?? 0) < 500 || tok.seriesHolders.length < 8) continue // copycats and brand-new tokens: not enough history to tell a story
+    tok.pool = u.pool
+    // dust check: did most of the week's new holders arrive in a single day? (airdrops and bot wallets do that)
+    const daily = []
+    for (let i = 1; i < hl.length; i++) if (hl[i][0] >= now - 7.5 * 864e5) daily.push(hl[i][1] - hl[i - 1][1])
+    const added = daily.filter((d) => d > 0).reduce((a, b) => a + b, 0)
+    tok.spike = tok.holders7 >= 5 && added > 0 && Math.max(...daily) / added >= 0.6
+    if (tok.spike && (tok.signal === 'quiet' || tok.signal === 'growth')) { tok.signal = 'spike'; tok.signalText = SIGNAL_TEXT.spike }
+
+    // token rules + concentration, refreshed every ~3 hours
     if (!was?.infoAt || now - Date.parse(was.infoAt) > 3 * 3600e3) {
       const ia = (await safe(`info ${tok.symbol}`, () => cg(`/onchain/networks/solana/tokens/${u.address}/info`)))?.data?.attributes || {}
       tok.top10 = ia.holders?.distribution_percentage?.top_10 != null ? r1(Number(ia.holders.distribution_percentage.top_10)) : null
       tok.gtScore = ia.gt_score != null ? Math.round(Number(ia.gt_score)) : null
       tok.mintAuthority = ia.mint_authority ?? null
       tok.freezeAuthority = ia.freeze_authority ?? null
-      const hs = (await safe(`top_holders ${tok.symbol}`, () => cg(`/onchain/networks/solana/tokens/${u.address}/top_holders`, { holders: 10, include_pnl_details: 'true' })))?.data?.attributes?.holders || []
-      tok.topHolders = hs.slice(0, 10).map((h) => ({ address: h.address, label: h.label || null, pct: r1(Number(h.percentage) || 0), value: Math.round(Number(h.value) || 0), sells: h.total_sell_count ?? null, buys: h.total_buy_count ?? null, upnl: h.unrealized_pnl_percentage != null ? r1(Number(h.unrealized_pnl_percentage)) : null }))
-      tok.topSellers = tok.topHolders.filter((h) => (h.sells || 0) > 0).length
       tok.infoAt = new Date().toISOString()
     } else {
-      for (const k of ['top10', 'gtScore', 'mintAuthority', 'freezeAuthority', 'topHolders', 'topSellers', 'infoAt']) tok[k] = was[k]
+      for (const k of ['top10', 'gtScore', 'mintAuthority', 'freezeAuthority', 'infoAt']) tok[k] = was[k]
     }
+
+    // the 40 biggest wallets, every hour. Compared with last hour's list, this is how we see a whale or early buyer leave.
+    const hs = (await safe(`top_holders ${tok.symbol}`, () => cg(`/onchain/networks/solana/tokens/${u.address}/top_holders`, { holders: 40, include_pnl_details: 'true' })))?.data?.attributes?.holders
+    if (Array.isArray(hs) && hs.length) {
+      const prevBag = was?.bag || {}
+      tok.bag = {}
+      for (const h of hs) {
+        if (h.label) continue // exchanges, pools, burn and other labelled accounts are not "people"
+        const amount = Number(h.amount) || 0, avg = h.average_buy_price_usd != null ? Number(h.average_buy_price_usd) : null
+        tok.bag[h.address] = [amount, r1(Number(h.percentage) || 0), avg ? +avg.toPrecision(4) : null, prevBag[h.address]?.[3] || nowIsoRun]
+      }
+      tok.topHolders = hs.slice(0, 10).map((h) => {
+        const was1 = prevBag[h.address], amount = Number(h.amount) || 0
+        return { address: h.address, label: h.label || null, pct: r1(Number(h.percentage) || 0), value: Math.round(Number(h.value) || 0), sells: h.total_sell_count ?? null, buys: h.total_buy_count ?? null, upnl: h.unrealized_pnl_percentage != null ? r1(Number(h.unrealized_pnl_percentage)) : null, avgBuy: h.average_buy_price_usd != null ? +Number(h.average_buy_price_usd).toPrecision(4) : null, change: was1 && was1[0] > 0 ? r1(((amount - was1[0]) / was1[0]) * 100) : null, since: tok.bag[h.address]?.[3] || null }
+      })
+      tok.topSellers = tok.topHolders.filter((h) => (h.sells || 0) > 0).length
+      tok.bagAt = nowIsoRun
+      tok._prevBag = was?.bag && Object.keys(was.bag).length >= 15 ? was.bag : null // only diff against a real earlier snapshot
+    } else {
+      for (const k of ['bag', 'topHolders', 'topSellers', 'bagAt']) tok[k] = was?.[k] ?? null
+      tok._prevBag = null
+    }
+    tok.moves = (was?.moves || []).filter((m) => now - Date.parse(m.t) < 7 * 864e5)
     tok.chainTop10 = was?.chainTop10 ?? null
     tok.chainAt = was?.chainAt ?? null
-    if ((tok.holders ?? 0) < 500 || tok.seriesHolders.length < 8) continue // copycats and brand-new tokens: not enough history to tell a story
     tokens.push(tok)
   }
 
@@ -161,6 +192,69 @@ async function main() {
     })
   }
 
+  // ---------- 4b. big wallets: who left, who arrived ----------
+  // A holder count falling while price rises is often just profit taking. What matters is WHO sells.
+  // We compare this hour's 40 biggest wallets with last hour's, confirm balances on Solana, and look for the
+  // actual sell (or buy) in the main pool's trades so a wallet shuffle isn't called a sale.
+  const walletEvents = []
+  let balanceChecks = 0
+  const balanceOf = async (owner, mint) => {
+    if (balanceChecks++ >= 12) return undefined
+    return safe(`rpc balance ${short(owner)}`, async () => {
+      const r = await rpc('getTokenAccountsByOwner', [owner, { mint }, { encoding: 'jsonParsed' }])
+      return (r.value || []).reduce((a, x) => a + Number(x.account.data.parsed.info.tokenAmount.uiAmountString || 0), 0)
+    }, undefined)
+  }
+  for (const tok of tokens) {
+    const pb = tok._prevBag; delete tok._prevBag
+    if (!pb || !tok.bag || !tok.price) continue
+    const cands = []
+    for (const [w, [amt, pctS, avg, since]] of Object.entries(pb)) {
+      const big = pctS >= 0.5 || amt * tok.price >= 25_000
+      if (!big || amt <= 0) continue
+      let cur = tok.bag[w]?.[0]
+      if (cur === undefined) cur = await balanceOf(w, tok.address) // dropped out of the top 40: ask the chain
+      const sold = cur === undefined ? null : (amt - cur) / amt
+      if (sold === null || sold >= 0.25) cands.push({ w, side: 'out', amt, cur, sold, pctS, avg, since })
+    }
+    for (const [w, [amt, pctS]] of Object.entries(tok.bag)) {
+      const before = pb[w]?.[0] || 0
+      if (pctS >= 1 && amt * tok.price >= 25_000 && (before === 0 || amt / before >= 1.5)) cands.push({ w, side: 'in', amt, before, pctS })
+    }
+    if (!cands.length) continue
+    // receipts: the main pool's recent big trades, with the wallet that signed them
+    const trades = tok.pool ? ((await safe(`trades ${tok.symbol}`, () => cg(`/onchain/networks/solana/pools/${tok.pool}/trades`, { trade_volume_in_usd_greater_than: 500 })))?.data || []) : []
+    const byWallet = {}
+    for (const t of trades) { const a = t.attributes || {}; if (Date.parse(a.block_timestamp) < now - 2 * 3600e3) continue; (byWallet[a.tx_from_address] ||= []).push({ kind: a.kind, usd: Number(a.volume_in_usd) || 0, tx: a.tx_hash }) }
+    for (const c of cands.slice(0, 6)) {
+      const mine = (byWallet[c.w] || []).filter((t) => t.kind === (c.side === 'out' ? 'sell' : 'buy'))
+      const usd = mine.reduce((a, t) => a + t.usd, 0)
+      const ev = { t: nowIsoRun, address: tok.address, symbol: tok.symbol, image: tok.image, wallet: c.w, confirmed: mine.length > 0, tx: mine[0]?.tx || null }
+      const money = (v) => v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${Math.round(v / 1e3)}K` : `$${Math.round(v)}`
+      if (c.side === 'out') {
+        const multiple = c.avg ? tok.price / c.avg : null
+        const early = multiple != null && multiple >= 3
+        const valueOut = c.cur === undefined ? null : (c.amt - c.cur) * tok.price
+        const all = c.sold !== null && c.sold >= 0.97
+        Object.assign(ev, { kind: !mine.length ? 'moved' : early ? 'early' : 'whale', side: 'out', share: c.pctS, sold: c.sold === null ? null : Math.round(c.sold * 100), usd: mine.length ? Math.round(usd) : valueOut ? Math.round(valueOut) : null, multiple: multiple ? r1(multiple) : null, since: c.since })
+        const who = early ? `An early buyer of $${tok.symbol} (in at ${multiple >= 10 ? Math.round(multiple) : r1(multiple)}x lower)` : `A wallet holding ${c.pctS}% of $${tok.symbol}`
+        const what = all ? 'sold the whole bag' : c.sold === null ? 'left the top 40 holders' : `sold ${Math.round(c.sold * 100)}% of its bag`
+        ev.text = mine.length ? `${who} ${what}${usd ? ` (~${money(usd)})` : ''}.` : `${who} moved ${c.sold === null ? 'out' : c.sold >= 0.97 ? 'all its tokens' : `${Math.round(c.sold * 100)}% of its tokens`}, but we can't see a sale on the main pool. It may be a transfer to another wallet.`
+      } else {
+        Object.assign(ev, { kind: mine.length ? 'bought' : 'received', side: 'in', share: c.pctS, usd: mine.length ? Math.round(usd) : Math.round((c.amt - c.before) * tok.price) })
+        ev.text = mine.length ? (c.before ? `A big $${tok.symbol} holder added ${Math.round((c.amt / c.before - 1) * 100)}% more (~${money(usd)}). Now holds ${c.pctS}%.` : `A new wallet bought into $${tok.symbol} (~${money(usd)}) and now holds ${c.pctS}%.`)
+          : `A wallet received $${tok.symbol} worth ~${money(ev.usd)} without buying on the main pool. Now holds ${c.pctS}%.`
+      }
+      walletEvents.push(ev)
+      tok.moves.unshift(ev)
+    }
+    tok.moves = tok.moves.slice(0, 12)
+  }
+  for (const tok of tokens) {
+    const day = (tok.moves || []).filter((m) => now - Date.parse(m.t) < 864e5)
+    tok.moves24 = { sold: day.filter((m) => m.kind === 'whale').length, early: day.filter((m) => m.kind === 'early').length, bought: day.filter((m) => m.kind === 'bought').length, moved: day.filter((m) => m.kind === 'moved' || m.kind === 'received').length }
+  }
+
   // ---------- 5. the market story ----------
   const scored = tokens.filter((t) => t.signal !== 'unknown')
   const count = (s) => scored.filter((t) => t.signal === s).length
@@ -171,6 +265,9 @@ async function main() {
     pumping: scored.filter((t) => t.price7 >= 10).length,
     pumpingWithoutPeople: scored.filter((t) => t.price7 >= 10 && t.holders7 < 0).length,
     medianHolders7: med(scored.map((t) => t.holders7)), medianPrice7: med(scored.map((t) => t.price7)),
+    spike: count('spike'),
+    whaleSells24: tokens.reduce((a, t) => a + t.moves24.sold, 0), earlySells24: tokens.reduce((a, t) => a + t.moves24.early, 0), whaleBuys24: tokens.reduce((a, t) => a + t.moves24.bought, 0),
+    watching: tokens.filter((t) => t.bag).length, firstSnapshot: tokens.every((t) => !(t.moves || []).length) && !prev?.tokens?.some((t) => t.bag),
   }
 
   // ---------- 6. alerts: new signals since the last edition ----------
@@ -183,10 +280,10 @@ async function main() {
       const text = t.signal === 'leaving'
         ? `$${t.symbol} is up ${sg(t.price7)} this week, but holders are ${sg(t.holders7)}. People are leaving while it pumps.`
         : `$${t.symbol} holders are ${sg(t.holders7)} this week while the price moved ${sg(t.price7)}. Quiet buying.`
-      events.push({ t: nowIso, address: t.address, symbol: t.symbol, image: t.image, signal: t.signal, text })
+      events.push({ t: nowIso, kind: 'signal', address: t.address, symbol: t.symbol, image: t.image, signal: t.signal, text })
     }
   }
-  const allEvents = [...events, ...(Array.isArray(prev?.events) ? prev.events : [])].slice(0, 100)
+  const allEvents = [...walletEvents.filter((e) => e.kind !== 'moved' && e.kind !== 'received'), ...walletEvents.filter((e) => e.kind === 'moved' || e.kind === 'received'), ...events, ...(Array.isArray(prev?.events) ? prev.events : [])].slice(0, 300)
 
   // ---------- 7. weekly report ----------
   const weekAgo = Date.now() - 7 * 864e5
@@ -199,6 +296,7 @@ async function main() {
       `We watched ${scored.length} of Solana's busiest tokens. ${market.pumping} went up 10% or more this week, and ${market.pumpingWithoutPeople} of them did it while their number of holders went down.`,
       lv.length ? `Leaving while it pumps: ${lv.map(fmtT).join(', ')}.` : 'Nothing pumped while holders left this week.',
       qb.length ? `Quiet buying: ${qb.map(fmtT).join(', ')}.` : 'No quiet buying this week.',
+      market.whaleSells24 + market.earlySells24 ? `In the last 24 hours, ${market.whaleSells24} big wallets and ${market.earlySells24} early buyers sold on the tokens we watch, and ${market.whaleBuys24} big wallets bought.` : null,
       market.medianHolders7 != null ? `The typical token ${market.medianHolders7 >= 0 ? 'gained' : 'lost'} ${Math.abs(market.medianHolders7)}% of its holders in 7 days.` : null,
     ].filter(Boolean),
   }
@@ -220,7 +318,7 @@ async function main() {
   const x = (t) => String(t).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]))
   await writeFile(`${dir}/alerts.json`, JSON.stringify({ updatedAt: nowIso, source: 'Holder Truth · data by CoinGecko API', alerts: allEvents }, null, 1))
   await writeFile(`${dir}/alerts.xml`, `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Holder Truth · Solana alerts</title><link>${SITE}</link><description>When a Solana token pumps while holders leave, or holders pile in while the price sleeps. Data by CoinGecko API.</description>${allEvents.slice(0, 50).map((e) => `<item><title>${x(e.text)}</title><link>${SITE}?t=${e.address}</link><guid isPermaLink="false">${e.address}-${e.t}</guid><pubDate>${new Date(e.t).toUTCString()}</pubDate></item>`).join('')}</channel></rss>`)
-  const COLOR = { leaving: '#E07A5F', flat: '#C9925A', quiet: '#E8B84A', growth: '#F3ECDF', fading: '#8F8778', steady: '#8F8778', unknown: '#8F8778' }
+  const COLOR = { spike: '#C9925A', leaving: '#E07A5F', flat: '#C9925A', quiet: '#E8B84A', growth: '#F3ECDF', fading: '#8F8778', steady: '#8F8778', unknown: '#8F8778' }
   for (const t of tokens) {
     const left = `$${t.symbol} · Holder Truth`, right = `${t.signalText}${t.holders7 != null ? ` · holders ${sg(t.holders7)}` : ''}`
     const lw = Math.round(left.length * 6.6 + 22), rw = Math.round(right.length * 6.8 + 22)
@@ -230,7 +328,8 @@ async function main() {
   console.log(`wrote ${OUT} in ${data.buildSeconds}s · calls ${JSON.stringify(calls)} · errors ${errors.length}`)
   for (const e of errors.slice(0, 25)) console.log('  -', e)
   console.log('MARKET', JSON.stringify(market))
-  for (const t of tokens.slice(0, 30)) console.log('TOKEN', t.symbol, `p7=${t.price7} h7=${t.holders7} h=${t.holders} sig=${t.signal} top10=${t.top10} chain10=${t.chainTop10} hpts=${t.seriesHolders.length} ppts=${t.seriesPrice.length} sellers=${t.topSellers} img=${!!t.image}`)
+  for (const e of walletEvents.slice(0, 15)) console.log('WALLET', e.kind, e.symbol, e.confirmed ? 'confirmed' : 'unconfirmed', e.text)
+  for (const t of tokens.slice(0, 30)) console.log('TOKEN', t.symbol, `p7=${t.price7} h7=${t.holders7} h=${t.holders} sig=${t.signal} top10=${t.top10} chain10=${t.chainTop10} hpts=${t.seriesHolders.length} ppts=${t.seriesPrice.length} sellers=${t.topSellers} bag=${t.bag ? Object.keys(t.bag).length : 0} pool=${!!t.pool} spike=${t.spike}`)
 }
 
 main().catch((e) => { console.error(e); process.exit(1) })

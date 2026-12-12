@@ -18,7 +18,7 @@
 
 <header class="top">
   <a class="brand" href="#">HOLDER TRUTH</a>
-  <nav><a href="#board">Board</a><a href="#alerts">Alerts</a><a href="#wallet">My wallet</a><a href="#how">How it works</a></nav>
+  <nav><a href="#whales">Big wallets</a><a href="#board">Board</a><a href="#alerts">Alerts</a><a href="#wallet">My wallet</a><a href="#how">How it works</a></nav>
   <a class="pill" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko</a>
 </header>
 
@@ -41,6 +41,15 @@
   <div class="bento stats" id="stats"></div>
 </section>
 
+<section class="band" id="whales">
+  <div class="sec-head">
+    <div><p class="kick">Big wallets</p><h2>Some selling is normal. <em>Who</em> sells is the story.</h2></div>
+    <p class="note">Every hour we compare each token's 40 biggest wallets with the hour before. When a whale or an early buyer sells, it shows up here with the trade as proof.</p>
+  </div>
+  <div class="filters" id="w-filters"></div>
+  <div class="moves" id="moves"></div>
+</section>
+
 <section class="band" id="board">
   <div class="sec-head">
     <div><p class="kick">The board</p><h2>Every token, price next to people.</h2></div>
@@ -54,7 +63,7 @@
   <div class="panel shape-a">
     <p class="kick">Alerts</p>
     <h2>The moment a story changes.</h2>
-    <p>When a token starts pumping while people leave, or people pile in while the price sleeps, it lands here. Take it anywhere.</p>
+    <p>Whale sells, early buyers cashing out, and tokens that start pumping while people leave. All of it lands here, and in the feeds, so any reader or bot can ping you.</p>
     <div class="row"><a class="btn small" href="alerts.xml">RSS feed</a><a class="btn small" href="alerts.json">JSON feed</a></div>
     <ol class="feed" id="feed"></ol>
   </div>

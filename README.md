@@ -11,12 +11,18 @@ A chart tells you a token went up 40%. It doesn't tell you if more people bought
 - **Quiet buying**: holders up 3%+ while the price sleeps.
 - **Real growth**: price and people both up.
 - **Fading**: both going down.
+- **Holder spike**: holders jumped, but most arrived on one day (often an airdrop or bot wallets), so it isn't counted as quiet buying or growth.
+
+Holder count alone has a catch: when the price runs, some people always take profit. So Holder Truth also watches **who** is selling.
+
+- **Big wallets**: every hour we compare each token's 40 biggest wallets with the hour before. When a whale (0.5%+ of supply or $25K+) or an **early buyer** (average buy price 3x+ below today's price) sells 25% or more of their bag, it becomes an alert, with a link to the actual trade.
 
 Built for Long Tail (CoinGecko API × Superteam), Analytics, Data & Media track. Built Dec 11–12, 2026.
 
 ## What's on the site
 
 - **Skyline**: each bar in the hero is a real token. Height = price change this week; the light on top = holder change (gold = more people, red = people leaving).
+- **Big wallets feed**: whales selling, early buyers cashing out, whales buying, each with the wallet and the trade on Solscan.
 - **Bulletin**: the week in one sentence, e.g. "12 of 29 Solana tokens that pumped this week lost holders while doing it."
 - **Board**: every token with its signal, 7-day price vs 7-day holders, and a two-line sparkline. Filter by signal.
 - **Token page**: 30-day price and holder lines on one chart, top 10 holders with buys/sells and profit, top-10 concentration from CoinGecko next to the same number read from Solana, and whether the token can still be minted or frozen.
@@ -38,13 +44,15 @@ Everything runs on the CoinGecko on-chain (GeckoTerminal) endpoints, Pro API, ne
 | `/onchain/networks/solana/tokens/{address}/holders_chart?days=30` | **Holder count over 30 days**, the core of the product |
 | `/onchain/networks/solana/tokens/{address}/ohlcv/day` | 31 daily candles to line price up against holders |
 | `/onchain/networks/solana/tokens/{address}/info` | Top-10 holder share, GT score, mint and freeze authority |
-| `/onchain/networks/solana/tokens/{address}/top_holders?include_pnl_details=true` | Top 10 wallets: share, value, buy/sell counts, profit |
+| `/onchain/networks/solana/tokens/{address}/top_holders?holders=40&include_pnl_details=true` | Top 40 wallets every hour: amount, share, average buy price, buy/sell counts, profit. Diffed hour to hour to catch whale and early-buyer exits |
+| `/onchain/networks/solana/pools/{pool}/trades?trade_volume_in_usd_greater_than=500` | Proof: the wallet's actual sell (or buy) in the token's main pool, with the transaction hash |
 
-About 300 calls per hourly run. Token info and top holders refresh every 3 hours. "Data by CoinGecko API" is shown in the header, footer, every token page, the feeds and the badges.
+About 250–400 calls per hourly run. Token info and top holders refresh every 3 hours. "Data by CoinGecko API" is shown in the header, footer, every token page, the feeds and the badges.
 
 ## How Solana is used
 
 - **On-chain check**: for each token, the builder calls Solana mainnet `getTokenSupply` and `getTokenLargestAccounts` and works out what share the 10 largest accounts hold. The token page shows that next to CoinGecko's top-10 number, so you can see both.
+- **Exit check**: when a big wallet drops out of a token's top 40, we ask Solana for its real balance (`getTokenAccountsByOwner` with the mint) so we know if it sold part, all, or nothing.
 - **My wallet**: the browser connects to a Solana wallet, asks for a `signMessage` (free, no transaction), then reads the wallet's token accounts with `getTokenAccountsByOwner` (SPL Token and Token-2022) and matches them to the board.
 - Links on every token go to Solscan and GeckoTerminal.
 
@@ -81,7 +89,22 @@ To deploy your own copy: fork, add `COINGECKO_API_KEY` under Settings → Secret
 | Quiet buying | p ≤ 5% and h ≥ 3% |
 | Real growth | p ≥ 10% and h ≥ 2% |
 | Fading | p ≤ −10% and h < 0 |
+| Holder spike | quiet buying or growth, but 60%+ of the week's new holders came on one day |
 | Steady | anything else |
+
+### Loopholes we close
+
+| Problem | What we do |
+|---|---|
+| Price up, holders down is often just profit taking | We show **who** sold: whales and early buyers, not just the count |
+| A whale moving tokens to its own second wallet looks like a sale | We only say "sold" when we find the wallet's sell in the pool's trades; otherwise it's labelled "moved, not sold" |
+| Exchanges, pools and burn addresses sit in the top holders | Labelled accounts are left out of the whale tracking |
+| A wallet drops out of the top 40, so we can't see its new size | We read its balance straight from Solana |
+| Airdrops and bot wallets fake holder growth | One-day spikes are flagged as "Holder spike", not growth |
+| A few wallets own most of a token | Top-10 share shown from CoinGecko and from the chain, with a warning above 70% |
+| Copycat tokens with the same name | Under 500 holders or 8 days of history: left out. Every token links to its mint on Solscan |
+| Dollar coins and wrapped SOL | Skipped |
+| Data goes stale if an update fails | The page shows how old the data is and says when an update is late |
 
 Tokens with fewer than 500 holders or under 8 days of holder history are left out (copycats and brand-new launches). Dollar coins, wrapped SOL and liquid-staked SOL are skipped.
 

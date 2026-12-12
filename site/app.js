@@ -13,6 +13,7 @@
   const logo = (t) => `<span class="logo">${t.image ? `<img src="${esc(t.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}${esc((t.symbol || '?').slice(0, 2))}</span>`
 
   const SIG = {
+    spike: { name: 'Holder spike', say: (t) => `Holders are ${sg(t.holders7)} this week, but most of them arrived on a single day. That often means an airdrop or bot wallets, not real buyers.` },
     leaving: { name: 'Leaving while it pumps', say: (t) => `Price is ${sg(t.price7)} this week, but holders are ${sg(t.holders7)}. People are walking out while it goes up.` },
     flat: { name: 'Price up, people flat', say: (t) => `Price ran ${sg(t.price7)} this week. Holders only moved ${sg(t.holders7)}. The price is moving without new people.` },
     quiet: { name: 'Quiet buying', say: (t) => `Holders are ${sg(t.holders7)} this week while the price moved ${sg(t.price7)}. People are coming in before the chart shows it.` },
@@ -21,7 +22,10 @@
     steady: { name: 'Steady', say: (t) => `Price ${sg(t.price7)}, holders ${sg(t.holders7)}. Nothing unusual this week.` },
     unknown: { name: 'Not enough data', say: () => 'Not enough history yet to tell a story.' },
   }
-  const ORDER = ['leaving', 'flat', 'quiet', 'growth', 'fading', 'steady']
+  const ORDER = ['leaving', 'flat', 'quiet', 'growth', 'spike', 'fading', 'steady']
+  const KIND = { whale: 'Whale sold', early: 'Early buyer sold', bought: 'Whale bought', moved: 'Moved, not sold', received: 'Received, not bought' }
+  const isWallet = (e) => !!KIND[e.kind]
+  let wfilter = 'out'
   let D = null, filter = 'all'
 
   // ---------- sparkline / chart ----------
@@ -85,7 +89,8 @@
   // ---------- bulletin ----------
   function bulletin() {
     const m = D.market
-    $('#updated').textContent = `Live · updated ${ago(D.updatedAt)} · ${m.scored} tokens`
+    const stale = Date.now() - Date.parse(D.updatedAt) > 3 * 3600e3
+    $('#updated').textContent = stale ? `Last update ${ago(D.updatedAt)} · next one is late` : `Live · updated ${ago(D.updatedAt)} · ${m.scored} tokens`
     $('#headline').innerHTML = m.pumping
       ? `<b>${m.pumpingWithoutPeople} of ${m.pumping}</b> Solana tokens that pumped this week lost holders while doing it.`
       : `No token pumped 10% this week. Here's where people moved instead.`
@@ -94,7 +99,7 @@
       <div class="cell stat"><div class="n down">${m.leaving}</div><div class="l">pumping while people leave</div></div>
       <div class="cell stat"><div class="n up">${m.quiet}</div><div class="l">quiet buying: people in, price asleep</div></div>
       <div class="cell stat"><div class="n">${m.growth}</div><div class="l">real growth: price and people both up</div></div>
-      <div class="cell stat"><div class="n" style="color:#E2A970">${m.flat ?? 0}</div><div class="l">price ran, people didn't come</div></div>
+      <div class="cell stat"><div class="n down">${m.whaleSells24 ?? 0}</div><div class="l">big wallets sold in the last 24h${m.earlySells24 ? `, plus ${m.earlySells24} early buyers` : ''}</div></div>
       <div class="cell stat wide"><div class="n ${cls(m.medianHolders7)}">${sg(m.medianHolders7)}</div><div class="l">holders for the typical token this week, while its price moved ${sg(m.medianPrice7)}</div></div>`
   }
 
@@ -113,11 +118,39 @@
         <span class="tag ${t.signal}">${SIG[t.signal].name}</span>
         ${feature ? `<p class="say">${esc(SIG[t.signal].say(t))}</p>` : ''}
         <div class="nums"><div>Price 7d<b class="${cls(t.price7)}">${sg(t.price7)}</b></div><div>Holders 7d<b class="${cls(t.holders7)}">${sg(t.holders7)}</b></div></div>
+        ${wl(t)}
         ${spark(t, feature ? 150 : 46)}
         ${feature ? '<div class="legend"><span><i></i>price</span><span><i class="h"></i>holders</span></div>' : ''}
       </div>`
     }).join('') || '<p class="note">Nothing here this hour.</p>'
     $('#cards').onclick = (e) => { const c = e.target.closest('.tok'); if (c) open(c.dataset.a) }
+  }
+
+  function wl(t) {
+    const m = t.moves24 || {}, parts = []
+    if (m.sold) parts.push(`<b>${m.sold} whale${m.sold > 1 ? 's' : ''} sold</b>`)
+    if (m.early) parts.push(`<b>${m.early} early buyer${m.early > 1 ? 's' : ''} out</b>`)
+    if (m.bought) parts.push(`<b class="g">${m.bought} whale${m.bought > 1 ? 's' : ''} bought</b>`)
+    return parts.length ? `<p class="wl">Last 24h: ${parts.join(' · ')}</p>` : ''
+  }
+  const fmtUsd = (v) => v == null ? '' : `$${big(v)}`
+  function moveCard(e, compact) {
+    const t = D.tokens.find((k) => k.address === e.address) || e
+    return `<div class="cell mv ${e.kind}" data-a="${e.address}">
+      <div class="t-top">${logo(t)}<div><div class="t-sym">$${esc(e.symbol)}</div><span class="tag ${e.kind}">${KIND[e.kind]}</span></div>${e.usd ? `<span class="amt ${e.side === 'out' ? 'down' : 'up'}">${e.side === 'out' ? '−' : '+'}${fmtUsd(e.usd)}</span>` : ''}</div>
+      <p class="txt">${esc(e.text)}</p>
+      <div class="meta"><span>${ago(e.t)}</span><a href="https://solscan.io/account/${esc(e.wallet)}" target="_blank" rel="noopener">wallet ${short(e.wallet)}</a>${e.tx ? `<a href="https://solscan.io/tx/${esc(e.tx)}" target="_blank" rel="noopener">see the trade ↗</a>` : '<span>no trade found on the main pool</span>'}${e.since && !compact ? `<span>in the top 40 since ${new Date(e.since).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>` : ''}</div>
+    </div>`
+  }
+  function whales() {
+    const ev = (D.events || []).filter(isWallet)
+    const F = [['out', 'Selling', (e) => e.kind === 'whale' || e.kind === 'early'], ['early', 'Early buyers', (e) => e.kind === 'early'], ['bought', 'Buying', (e) => e.kind === 'bought'], ['moved', 'Transfers', (e) => e.kind === 'moved' || e.kind === 'received']]
+    $('#w-filters').innerHTML = F.map(([k, n, f]) => `<button data-f="${k}" class="${wfilter === k ? 'on' : ''}">${n}<span class="c">${ev.filter(f).length}</span></button>`).join('')
+    $('#w-filters').onclick = (e) => { const b = e.target.closest('button'); if (b) { wfilter = b.dataset.f; whales() } }
+    const list = ev.filter(F.find((f) => f[0] === wfilter)[2]).slice(0, 24)
+    $('#moves').innerHTML = list.length ? list.map((e) => moveCard(e)).join('')
+      : `<div class="waiting">${D.market.firstSnapshot ? `<b>Watching started.</b> We just took the first snapshot of the ${D.market.watching} tokens' biggest wallets. Moves show up here from the next hourly update.` : `<b>Nothing here in the last updates.</b> Big wallets on these tokens held still. That's a signal too.`}</div>`
+    $('#moves').onclick = (e) => { if (e.target.closest('a')) return; const c = e.target.closest('.mv'); if (c) open(c.dataset.a) }
   }
 
   // ---------- detail sheet ----------
@@ -128,6 +161,8 @@
       <div class="s-head">${logo(t)}<div><h3>$${esc(t.symbol)}</h3><div class="t-name" style="max-width:none">${esc(t.name)} · ${money(t.price)}</div></div></div>
       <span class="tag ${t.signal}">${SIG[t.signal].name}</span>
       <p class="s-say">${esc(SIG[t.signal].say(t))}</p>
+      ${t.signal === 'leaving' ? '<p class="flag">Some holders always take profit when the price runs. Check the big wallets below: if whales and early buyers are the ones leaving, that matters more than the count.</p>' : ''}
+      ${t.top10 >= 70 ? `<p class="flag">The 10 biggest wallets own ${t.top10}% of this token. A few people can move the price.</p>` : ''}
       ${chart(t)}
       <div class="s-grid">
         <div class="cell"><span>Price 7d</span><b class="${cls(t.price7)}">${sg(t.price7)}</b></div>
@@ -142,15 +177,17 @@
         <div class="cell"><span>Big holders selling</span><b>${t.topSellers != null ? `${t.topSellers} of ${t.topHolders?.length || 10}` : '—'}</b></div>
         <div class="cell"><span>Token rules</span><b style="font-size:15px">${auth.length ? `<span class="down">${auth.join(', ')}</span>` : 'Locked'}</b></div>
       </div>
-      ${t.topHolders?.length ? `<table class="holders"><tr><th>#</th><th>Wallet</th><th class="r">Owns</th><th class="r hide-m">Worth</th><th class="r">Buys / sells</th><th class="r hide-m">In profit</th></tr>
-        ${t.topHolders.map((h, i) => `<tr><td>${i + 1}</td><td class="mono"><a href="https://solscan.io/account/${esc(h.address)}" target="_blank" rel="noopener">${esc(h.label || short(h.address))}</a></td><td class="r">${h.pct}%</td><td class="r hide-m">$${big(h.value)}</td><td class="r">${h.buys ?? '—'} / <span class="${h.sells ? 'down' : ''}">${h.sells ?? '—'}</span></td><td class="r hide-m ${cls(h.upnl)}">${sg(h.upnl, 0)}</td></tr>`).join('')}</table>` : ''}
+      <h4 class="s-sub">Big wallet moves</h4>
+      ${(t.moves || []).length ? `<div class="moves">${t.moves.slice(0, 6).map((e) => moveCard(e, true)).join('')}</div>` : '<p class="fine">No big wallet moves on this token in the last 7 days.</p>'}
+      ${t.topHolders?.length ? `<h4 class="s-sub">Top 10 wallets</h4><table class="holders"><tr><th>#</th><th>Wallet</th><th class="r">Owns</th><th class="r">Last hour</th><th class="r hide-m">Bought at</th><th class="r hide-m">Buys / sells</th><th class="r hide-m">In profit</th></tr>
+        ${t.topHolders.map((h, i) => `<tr><td>${i + 1}</td><td class="mono"><a href="https://solscan.io/account/${esc(h.address)}" target="_blank" rel="noopener">${esc(h.label || short(h.address))}</a></td><td class="r">${h.pct}%</td><td class="r ${cls(h.change)}">${h.change == null ? (h.label ? '—' : 'new') : h.change === 0 ? 'held' : sg(h.change, 0)}</td><td class="r hide-m">${h.avgBuy ? money(h.avgBuy) : '—'}${h.avgBuy && t.price ? ` <span class="flatc">(${(t.price / h.avgBuy).toFixed(1)}x)</span>` : ''}</td><td class="r hide-m">${h.buys ?? '—'} / <span class="${h.sells ? 'down' : ''}">${h.sells ?? '—'}</span></td><td class="r hide-m ${cls(h.upnl)}">${sg(h.upnl, 0)}</td></tr>`).join('')}</table>` : ''}
       <div class="row">
         <button class="btn small gold" id="s-share">Share this</button>
         <button class="btn small" id="s-badge">Copy badge</button>
         <a class="btn small ghost" href="https://www.geckoterminal.com/solana/tokens/${t.address}" target="_blank" rel="noopener">GeckoTerminal</a>
         <a class="btn small ghost" href="https://solscan.io/token/${t.address}" target="_blank" rel="noopener">Solscan</a>
       </div>
-      <p class="src">Holder history, price history, top holders and token rules: CoinGecko API (onchain holders_chart, ohlcv, top_holders, info). Top 10 accounts: read from Solana mainnet (getTokenLargestAccounts, getTokenSupply). Updated ${ago(D.updatedAt)}.</p>`
+      <p class="src">Holder history, price history, top 40 holders, trades and token rules: CoinGecko API (onchain holders_chart, ohlcv, top_holders, pool trades, info). Labelled wallets (exchanges, pools) are not counted as people. Top 10 accounts and balances of wallets that left the top 40: read from Solana mainnet. Updated ${ago(D.updatedAt)}.</p>`
     $('#sheet').hidden = false; document.body.style.overflow = 'hidden'
     history.replaceState(null, '', `?t=${t.address}`)
     $('#s-share').onclick = () => share(t)
@@ -221,7 +258,7 @@
       for (const j of res2) for (const a of j.result?.value || []) { const i = a.account.data.parsed.info; const amt = Number(i.tokenAmount.uiAmount); if (amt > 0) held[i.mint] = (held[i.mint] || 0) + amt }
       const mine = D.tokens.filter((t) => held[t.address]).sort((a, b) => ORDER.indexOf(a.signal) - ORDER.indexOf(b.signal))
       st.textContent = `${Object.keys(held).length} tokens in this wallet · ${mine.length} on today's board.`
-      $('#mine').innerHTML = mine.length ? mine.map((t) => `<div class="mrow" data-a="${t.address}">${logo(t)}<div class="grow"><b>$${esc(t.symbol)}</b> <span class="tag ${t.signal}">${SIG[t.signal].name}</span><small>price ${sg(t.price7)} · holders ${sg(t.holders7)} · you hold ${big(held[t.address])}</small></div></div>`).join('')
+      $('#mine').innerHTML = mine.length ? mine.map((t) => `<div class="mrow" data-a="${t.address}">${logo(t)}<div class="grow"><b>$${esc(t.symbol)}</b> <span class="tag ${t.signal}">${SIG[t.signal].name}</span><small>price ${sg(t.price7)} · holders ${sg(t.holders7)} · you hold ${big(held[t.address])}</small>${wl(t)}</div></div>`).join('')
         : '<p class="empty">None of your tokens are on today\'s board. The board follows Solana\'s ~80 busiest tokens.</p>'
       $('#mine').onclick = (e) => { const r = e.target.closest('.mrow'); if (r) open(r.dataset.a) }
     } catch (e) { st.textContent = `Stopped: ${e.message || e}` }
@@ -230,7 +267,7 @@
 
   // ---------- go ----------
   fetch('data.json', { cache: 'no-cache' }).then((r) => r.json()).then((d) => {
-    D = d; skyline(); bulletin(); board(); alerts(); embeds()
+    D = d; skyline(); bulletin(); whales(); board(); alerts(); embeds()
     const q = new URLSearchParams(location.search).get('t'); if (q) open(q)
     let w = innerWidth; addEventListener('resize', () => { if (Math.abs(innerWidth - w) > 120) { w = innerWidth; skyline() } })
   }).catch(() => { $('#headline').textContent = 'Could not load this hour\'s data. Try again in a minute.' })
