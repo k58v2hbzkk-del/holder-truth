@@ -19,6 +19,12 @@ Holder count alone has a catch: when the price runs, some people always take pro
 
 Built for Long Tail (CoinGecko API × Superteam), Analytics, Data & Media track. Built Dec 11–12, 2026.
 
+## Screenshots
+
+| Home | Big wallets | Board | Token page |
+|---|---|---|---|
+| ![Home](docs/hero.png) | ![Big wallets](docs/big-wallets.png) | ![Board](docs/board.png) | ![Token page](docs/token.png) |
+
 ## What's on the site
 
 - **Skyline**: each bar in the hero is a real token. Height = price change this week; the light on top = holder change (gold = more people, red = people leaving).
