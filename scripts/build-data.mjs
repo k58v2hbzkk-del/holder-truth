@@ -125,32 +125,52 @@ async function main() {
   const solMcap = solPrice?.solana?.usd_market_cap ?? null
   const global = await safe('cg global', () => cg('/global'))
 
-  // Solana ecosystem "stock market": every token in CoinGecko's Solana Ecosystem category
+  // Solana ecosystem "stock market": tokens in CoinGecko's Solana Ecosystem category, counted like listed
+  // companies. SOL itself (the currency), dollar stablecoins (already in the Treasury), liquid-staked SOL and
+  // wrapped/bridged assets from other chains are left out, so nothing is counted twice.
+  const exclude = new Set(['solana', 'wrapped-solana'])
+  for (const [cat, pages] of [['stablecoins', 2], ['liquid-staking-tokens', 1], ['bridged-tokens', 2], ['wrapped-tokens', 1]]) {
+    for (let page = 1; page <= pages; page++) {
+      const rows = await safe(`cg exclude ${cat}`, () => cg('/coins/markets', { vs_currency: 'usd', category: cat, per_page: 250, page }), [])
+      for (const r of rows || []) exclude.add(r.id)
+      if (!rows || rows.length < 250) break
+    }
+  }
+  const isListed = (r) => r.market_cap && !exclude.has(r.id) && !/wrapped|bridged|\(wormhole\)|\(portal\)|staked sol/i.test(r.name || '')
   let ecosystem = null
+  const ecoIds = new Map()
   await safe('cg coins/markets solana-ecosystem', async () => {
-    let sum = 0, n = 0, vol = 0
+    let sum = 0, n = 0, vol = 0, skipped = 0
     const top = []
     for (let page = 1; page <= 4; page++) {
       const rows = await cg('/coins/markets', { vs_currency: 'usd', category: 'solana-ecosystem', order: 'market_cap_desc', per_page: 250, page })
       if (!rows.length) break
       for (const r of rows) {
-        if (!r.market_cap) continue
+        if (!isListed(r)) { skipped++; continue }
         sum += r.market_cap; vol += r.total_volume || 0; n++
+        ecoIds.set(r.id, { mcap: r.market_cap, chg: r.market_cap_change_24h || 0 })
         if (top.length < 10) top.push({ id: r.id, name: r.name, symbol: r.symbol?.toUpperCase(), image: r.image, mcap: r.market_cap, change24h: r.price_change_percentage_24h })
       }
       if (rows.length < 250) break
     }
-    ecosystem = { marketCap: sum, volume24h: vol, tokens: n, top }
+    ecosystem = { marketCap: sum, volume24h: vol, tokens: n, excluded: skipped, top }
   })
 
-  // Industries: CoinGecko categories that belong to Solana
-  const industries = await safe('cg coins/categories', async () => {
-    const cats = await cg('/coins/categories', { order: 'market_cap_desc' })
-    return cats
-      .filter((c) => /solana/i.test(c.id) && !/^solana-ecosystem$/.test(c.id) && c.market_cap)
-      .slice(0, 8)
-      .map((c) => ({ id: c.id, name: c.name.replace(/\s*\(?Solana\)?\s*/i, ' ').trim() || c.name, mcap: c.market_cap, change24h: c.market_cap_change_24h, volume24h: c.volume_24h }))
-  }, [])
+  // Industries: Solana's listed tokens grouped by CoinGecko sector categories
+  const SECTORS = [['meme-token', 'Memes'], ['decentralized-finance-defi', 'DeFi'], ['artificial-intelligence', 'AI'], ['depin', 'DePIN'], ['real-world-assets-rwa', 'Real-world assets'], ['gaming', 'Gaming'], ['decentralized-exchange', 'Exchanges']]
+  const industries = []
+  if (ecoIds.size) {
+    for (const [cat, name] of SECTORS) {
+      let mcap = 0, chg = 0, count = 0
+      for (let page = 1; page <= 2; page++) {
+        const rows = await safe(`cg sector ${cat}`, () => cg('/coins/markets', { vs_currency: 'usd', category: cat, per_page: 250, page }), [])
+        for (const r of rows || []) { const e = ecoIds.get(r.id); if (e) { mcap += e.mcap; chg += e.chg; count++ } }
+        if (!rows || rows.length < 250) break
+      }
+      if (mcap > 0) industries.push({ id: cat, name, mcap, tokens: count, change24h: mcap - chg > 0 ? (chg / (mcap - chg)) * 100 : null })
+    }
+    industries.sort((a, b) => b.mcap - a.mcap)
+  }
 
   // On-chain trade: 24h volume across Solana's busiest DEX pools
   let trade = null
@@ -220,7 +240,14 @@ async function main() {
     population: 'SP.POP.TOTL',
   }
   const wb = {}
-  for (const [k, code] of Object.entries(IND)) wb[k] = await safe(`worldbank ${code}`, () => wbIndicator(code), {})
+  for (const [k, code] of Object.entries(IND)) {
+    wb[k] = await safe(`worldbank ${code}`, () => wbIndicator(code), {})
+    // a World Bank hiccup shouldn't wipe a whole comparison: fall back to the last published values
+    if (!Object.keys(wb[k]).length && prev?.countries) {
+      wb[k] = {}
+      for (const c of prev.countries) if (c[k]) wb[k][c.iso3] = c[k]
+    }
+  }
 
   const countries = wbCountries.map((c) => {
     const row = { ...c, currency: CURRENCY[c.iso3] || null }
@@ -297,7 +324,7 @@ async function main() {
   console.log('SUMMARY', JSON.stringify({
     sol: solUsd, share: data.market.solShareOfCrypto, validators, stakedRatio, inflationPct, stakingYieldPct, tps, txPerDay,
     stables: stables.map((s) => `${s.sym}:${Math.round(s.amount)}`), ecosystem: ecosystem && { mcap: ecosystem.marketCap, tokens: ecosystem.tokens, top: ecosystem.top.slice(0, 5).map((t) => t.symbol) },
-    industries: industries.map((i) => `${i.name}:${Math.round(i.mcap / 1e6)}M`), trade: trade && { vol: trade.volume24h, pools: trade.pools }, births,
+    industries: industries.map((i) => `${i.name}:${Math.round(i.mcap / 1e6)}M/${i.tokens}`), trade: trade && { vol: trade.volume24h, pools: trade.pools }, births,
     currencies: Object.keys(currencies).length, countries: countries.length, solvania: data.solvania,
   }))
   for (const k of Object.keys(data.ranks)) console.log('RANK', k, r(k))
