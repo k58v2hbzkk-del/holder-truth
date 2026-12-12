@@ -136,7 +136,17 @@ async function main() {
       if (!rows || rows.length < 250) break
     }
   }
-  const isListed = (r) => r.market_cap && !exclude.has(r.id) && !/wrapped|bridged|\(wormhole\)|\(portal\)|staked sol/i.test(r.name || '')
+  // Only tokens born on Solana count as Solvania's companies: anything also issued on other chains
+  // (LINK, tokenised funds, gold tokens…) is a foreign listing, not a Solvanian one.
+  const native = new Set()
+  await safe('cg coins/list platforms', async () => {
+    const list = await cg('/coins/list', { include_platform: 'true' })
+    for (const c of list) {
+      const chains = Object.entries(c.platforms || {}).filter(([k, v]) => k && v).map(([k]) => k)
+      if (chains.length === 1 && chains[0] === 'solana') native.add(c.id)
+    }
+  })
+  const isListed = (r) => r.market_cap && (!native.size || native.has(r.id)) && !exclude.has(r.id) && !/wrapped|bridged|\(wormhole\)|\(portal\)|staked sol/i.test(r.name || '')
   let ecosystem = null
   const ecoIds = new Map()
   await safe('cg coins/markets solana-ecosystem', async () => {
@@ -153,7 +163,7 @@ async function main() {
       }
       if (rows.length < 250) break
     }
-    ecosystem = { marketCap: sum, volume24h: vol, tokens: n, excluded: skipped, top }
+    ecosystem = { marketCap: sum, volume24h: vol, tokens: n, excluded: skipped, nativeOnly: native.size > 0, top }
   })
 
   // Industries: Solana's listed tokens grouped by CoinGecko sector categories

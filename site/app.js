@@ -90,7 +90,7 @@
       text: () => {
         const e = D.market.ecosystem || {}
         const ind = (D.market.industries || []).slice(0, 6)
-        return `If Solana's tokens were companies, this is what its stock exchange would be worth: ${big(e.tokens)} listed tokens tracked by CoinGecko. Its biggest industries right now:`
+        return `If Solana's tokens were companies, this is what its stock exchange would be worth: ${big(e.tokens)} tokens born on Solana and tracked by CoinGecko. SOL itself, dollar coins (already in the Treasury) and tokens issued on other chains are left out, the way a country's stock market leaves out its currency and foreign listings. Its biggest industries right now:`
           + `<div class="pills">${ind.map((i) => `<span class="pill">${esc(i.name)}<span>${money(i.mcap)} · <b class="${i.change24h >= 0 ? 'up' : 'down'}">${signed(i.change24h)}</b></span></span>`).join('')}</div>`
       },
       src: 'CoinGecko API <code>/coins/markets?category=solana-ecosystem</code> and <code>/coins/categories</code> · World Bank <code>CM.MKT.LCAP.CD</code> (market cap of listed domestic companies)',
