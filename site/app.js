@@ -2,7 +2,7 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-  const sg = (v, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Number(v).toFixed(Math.abs(v) >= 100 ? 0 : d)}%`)
+  const sg = (v, d = 1) => (v == null ? '—' : v >= 1000 ? `${Math.round(v / 100 + 1)}x` : `${v > 0 ? '+' : ''}${Number(v).toFixed(Math.abs(v) >= 100 ? 0 : d)}%`)
   const cls = (v) => (v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : 'flatc')
   const big = (n) => n == null ? '—' : n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.round(n))
   const money = (n) => n == null ? '—' : n >= 1 ? `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}` : `$${Number(n).toPrecision(3)}`

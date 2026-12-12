@@ -17,7 +17,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .up{color:var(--gold)} .down{color:var(--red)} .flatc{color:var(--mute)}
 
 /* ---------- top bar ---------- */
-.top{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;gap:28px;padding:18px clamp(18px,4vw,48px);background:linear-gradient(var(--night),rgba(13,12,11,0));}
+.top{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;gap:28px;padding:14px clamp(18px,4vw,48px);background:rgba(13,12,11,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 .brand{font-family:Unbounded;font-weight:800;font-size:13px;letter-spacing:.42em;text-decoration:none;white-space:nowrap}
 .top nav{display:flex;gap:22px;margin:0 auto;font-size:13px;color:var(--mute)}
 .top nav a{text-decoration:none;transition:color .2s}.top nav a:hover{color:var(--cream)}

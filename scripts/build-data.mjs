@@ -10,7 +10,7 @@ const CG_KEY = process.env.COINGECKO_API_KEY || ''
 const CG_BASE = process.env.COINGECKO_API_URL || 'https://pro-api.coingecko.com/api/v3'
 const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
 const OUT = process.env.OUT || 'site/data.json'
-const SITE = process.env.SITE_URL || 'https://k58v2hbzkk-del.github.io/solvania/'
+const SITE = process.env.SITE_URL || 'https://k58v2hbzkk-del.github.io/holder-truth/'
 const MAX_TOKENS = Number(process.env.MAX_TOKENS || 80)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -118,14 +118,14 @@ async function main() {
     const oh = await safe(`ohlcv ${tok.symbol}`, () => cg(`/onchain/networks/solana/tokens/${u.address}/ohlcv/day`, { aggregate: 1, limit: 31, currency: 'usd' }))
     const pl = (oh?.data?.attributes?.ohlcv_list || []).map((c) => [c[0] * 1000, Number(c[4])]).filter(([, p]) => p > 0).sort((a, b) => a[0] - b[0])
 
-    const at = (list, msAgo) => { const target = now - msAgo; let best = null; for (const p of list) if (p[0] <= target + 6 * 3600e3) best = p; return best ? best[1] : null }
+    const at = (list, msAgo) => { const target = now - msAgo; if (!list.length || list[0][0] > target + 12 * 3600e3) return null; let best = null; for (const p of list) if (p[0] <= target + 12 * 3600e3) best = p; return best ? best[1] : null }
     const lastH = hl.length ? hl[hl.length - 1][1] : null
     const lastP = tok.price ?? (pl.length ? pl[pl.length - 1][1] : null)
     tok.holders = lastH
     tok.holders7 = r1(pct(lastH, at(hl, 7 * 864e5)))
-    tok.holders30 = r1(pct(lastH, hl.length ? hl[0][1] : null))
+    tok.holders30 = r1(pct(lastH, at(hl, 29 * 864e5)))
     tok.price7 = r1(pct(lastP, at(pl, 7 * 864e5)))
-    tok.price30 = r1(pct(lastP, pl.length ? pl[0][1] : null))
+    tok.price30 = r1(pct(lastP, at(pl, 29 * 864e5)))
     tok.gap = tok.holders7 != null && tok.price7 != null ? r1(tok.holders7 - tok.price7) : null
     tok.signal = classify(tok.price7, tok.holders7)
     tok.signalText = SIGNAL_TEXT[tok.signal]
@@ -297,7 +297,7 @@ async function main() {
       lv.length ? `Leaving while it pumps: ${lv.map(fmtT).join(', ')}.` : 'Nothing pumped while holders left this week.',
       qb.length ? `Quiet buying: ${qb.map(fmtT).join(', ')}.` : 'No quiet buying this week.',
       market.whaleSells24 + market.earlySells24 ? `In the last 24 hours, ${market.whaleSells24} big wallets and ${market.earlySells24} early buyers sold on the tokens we watch, and ${market.whaleBuys24} big wallets bought.` : null,
-      market.medianHolders7 != null ? `The typical token ${market.medianHolders7 >= 0 ? 'gained' : 'lost'} ${Math.abs(market.medianHolders7)}% of its holders in 7 days.` : null,
+      market.medianHolders7 != null ? (Math.abs(market.medianHolders7) < 0.5 ? `For the typical token, the number of holders barely moved in 7 days, while its price moved ${sg(market.medianPrice7)}.` : `The typical token ${market.medianHolders7 >= 0 ? 'gained' : 'lost'} ${Math.abs(market.medianHolders7)}% of its holders in 7 days.`) : null,
     ].filter(Boolean),
   }
   report.thread = [`Price shows what happened. Holders show who stayed. This week's Holder Truth on Solana 🧵`, ...report.lines, `Live, updated every hour with CoinGecko API data.`]

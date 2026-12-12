@@ -2,7 +2,7 @@
 
 **Price shows what happened. Holders show who stayed.**
 
-Live: https://k58v2hbzkk-del.github.io/solvania/
+Live: https://k58v2hbzkk-del.github.io/holder-truth/
 
 A chart tells you a token went up 40%. It doesn't tell you if more people bought in, or if the same few wallets pushed it while everyone else walked out. Holder Truth puts the two side by side for Solana's busiest tokens, every hour, and flags the ones where they disagree.
 
@@ -69,7 +69,7 @@ No server. A GitHub Actions workflow (`.github/workflows/publish.yml`) runs ever
 Needs Node 22+ and a CoinGecko API key with on-chain holder data (Analyst plan or above).
 
 ```bash
-git clone https://github.com/k58v2hbzkk-del/solvania.git holder-truth
+git clone https://github.com/k58v2hbzkk-del/holder-truth.git holder-truth
 cd holder-truth
 cp .env.example .env        # put your COINGECKO_API_KEY in .env
 npm run build               # writes site/data.json, alerts, badges (~5–10 min)
