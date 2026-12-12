@@ -1,4 +1,4 @@
-/* Solvania · front end. Reads data.json (built hourly by GitHub Actions) and renders the report. */
+/* Sovereign · front end. Reads data.json (built hourly by GitHub Actions) and renders the report. */
 (() => {
   const $ = (s) => document.querySelector(s)
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e }
@@ -43,68 +43,70 @@
     try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: vs.toUpperCase(), maximumFractionDigits: 2 }).format(usdValue * r) } catch { return `${(usdValue * r).toFixed(2)} ${vs.toUpperCase()}` }
   }
 
-  // share of countries for which a value is below / above Solvania
+  // share of countries for which a value is below / above Solana
   const shareBelow = (key) => {
     const me = D.solvania[key]; const list = D.countries.filter((c) => c[key]).map((c) => c[key].v)
     if (me == null || !list.length) return null
     return { below: (list.filter((v) => v < me).length / list.length) * 100, above: (list.filter((v) => v > me).length / list.length) * 100, n: list.length }
   }
 
+  // one theme: dark + gold. Coins are all gold, from bright to deep, never a rainbow.
+  const GOLD = { metal: '#D9A521', flood: '#6E4A06', hi: '#C99A2E', lo: '#2A1C03', accent: '#E8B84A' }
   const COL = {
-    reserves: { metal: '#D9A521', flood: '#8A5A00', hi: '#F2B533', lo: '#3D2700', accent: '#F2C14E', short: 'Treasury' },
-    deposit: { metal: '#2F9D73', flood: '#0F5C45', hi: '#2FB383', lo: '#062A20', accent: '#5FE0A8', short: 'Central bank' },
-    inflation: { metal: '#C8673A', flood: '#9A2F17', hi: '#E2603B', lo: '#3F1006', accent: '#FF8A5C', short: 'The mint' },
-    stockcap: { metal: '#C9C9CF', flood: '#5B2A6E', hi: '#9A4FB8', lo: '#22102A', accent: '#D9A6F0', short: 'Stock exchange' },
-    stocktraded: { metal: '#E07B2E', flood: '#B4480B', hi: '#FF7A1A', lo: '#481A02', accent: '#FFB070', short: 'The streets' },
+    reserves: { ...GOLD, metal: '#E2B33A', short: 'digital dollars' },
+    deposit: { ...GOLD, metal: '#CFA233', short: 'savings interest' },
+    inflation: { ...GOLD, metal: '#C4913A', short: 'money printing' },
+    stockcap: { ...GOLD, metal: '#D8B65A', short: 'stock market' },
+    stocktraded: { ...GOLD, metal: '#B98A2E', short: 'trading' },
   }
   const ORDER = ['reserves', 'deposit', 'inflation', 'stockcap', 'stocktraded']
   const CH = {
     reserves: {
-      id: 'treasury', num: '01', title: 'The Treasury', fmt: (v) => money(v, 1), label: 'in US dollars held on Solana',
+      id: 'treasury', num: '01', title: 'Digital dollars', fmt: (v) => money(v, 1), label: 'in digital dollars kept on Solana',
       text: () => {
         const s = (D.chain.stables || []).slice().sort((a, b) => b.amount - a.amount)
-        return `Countries keep foreign reserves, mostly dollars, to back their money. Solvania's reserves are the dollar stablecoins that live on its chain. Every dollar here is counted straight from the Solana ledger, token by token.`
+        return `Countries keep dollars in the bank for hard times. Solana's version is the digital dollars people hold on it, like USDC and USDT. We count every single one straight from the blockchain.`
           + `<div class="pills">${s.map((x) => `<span class="pill">${x.sym}<span>${money(x.amount)}</span></span>`).join('')}</div>`
       },
-      src: 'Solana mainnet RPC <code>getTokenSupply</code> for each stablecoin mint · World Bank <code>FI.RES.TOTL.CD</code> (total reserves incl. gold, latest year)',
-      fmtCountry: (v) => money(v, 1), ladder: 'Foreign reserves',
+      src: 'Solana blockchain (<code>getTokenSupply</code> for each dollar coin) · World Bank, total reserves (<code>FI.RES.TOTL.CD</code>)',
+      fmtCountry: (v) => money(v, 1), ladder: 'Dollar savings, countries vs Solana',
     },
     deposit: {
-      id: 'centralbank', num: '02', title: 'The Central Bank', fmt: (v) => pct(v, 2), label: 'a year, paid to anyone who stakes SOL',
-      text: () => `Solvania has no central bank and no president. ${big(D.chain.validators)} validators keep the books, and the protocol pays interest to everyone who stakes with them. We compare that with what banks pay savers in each country. ${D.chain.inflationPct != null && D.chain.stakingYieldPct != null ? `After Solvania's own inflation, stakers keep about <b>${pct(D.chain.stakingYieldPct - D.chain.inflationPct, 2)}</b> of real growth a year.` : ''}`
-        + `<div class="pills"><span class="pill">Staked<span>${pct((D.chain.stakedRatio || 0) * 100, 1)} of all SOL</span></span><span class="pill">Validators<span>${big(D.chain.validators)}</span></span><span class="pill">Epoch<span>${D.chain.epoch?.epoch ?? '—'}</span></span></div>`,
-      src: 'Solana mainnet RPC <code>getInflationRate</code> (validator share) ÷ staked share (<code>getVoteAccounts</code> / <code>getSupply</code>), before validator commission · World Bank <code>FR.INR.DPST</code> (deposit interest rate)',
-      fmtCountry: (v) => pct(v, 2), ladder: 'Interest paid on savings',
+      id: 'centralbank', num: '02', title: 'Savings interest', fmt: (v) => pct(v, 2), label: 'a year, paid to people who stake SOL',
+      text: () => `Solana has no central bank and no president. ${big(D.chain.validators)} validators keep the records, and anyone who stakes SOL with them earns interest. Here's how that compares with what banks pay on savings around the world.${D.chain.inflationPct != null && D.chain.stakingYieldPct != null ? ` Take away Solana's own money printing and stakers still grow about <b>${pct(D.chain.stakingYieldPct - D.chain.inflationPct, 2)}</b> a year.` : ''}`
+        + `<div class="pills"><span class="pill">Staked<span>${pct((D.chain.stakedRatio || 0) * 100, 1)} of all SOL</span></span><span class="pill">Validators<span>${big(D.chain.validators)}</span></span></div>`,
+      src: 'Solana blockchain (<code>getInflationRate</code>, <code>getVoteAccounts</code>, <code>getSupply</code>), before validator fees · World Bank, bank deposit rates (<code>FR.INR.DPST</code>)',
+      fmtCountry: (v) => pct(v, 2), ladder: 'Interest on savings',
     },
     inflation: {
-      id: 'mint', num: '03', title: 'The Mint', fmt: (v) => pct(v, 2), label: 'new SOL created this year',
+      id: 'mint', num: '03', title: 'Money printing', fmt: (v) => pct(v, 2), label: 'new SOL created each year',
       text: () => {
         const sb = shareBelow('inflation')
-        return `Every country prints money. Solvania prints new SOL on a fixed schedule that shrinks every year, and pays it to stakers. ${sb ? `That's lower than consumer-price inflation in <b>${pct(sb.above, 0)}</b> of the ${sb.n} countries with data.` : ''} One honest caveat: this is new supply, not the price of bread, so read it as "how fast the money printer runs".`
+        return `Every country prints money. Solana prints new SOL on a fixed plan that gets smaller every year.${sb ? ` That's slower than prices are rising in <b>${pct(sb.above, 0)}</b> of countries.` : ''} One thing to know: this counts new coins, not the price of bread.`
       },
-      src: 'Solana mainnet RPC <code>getInflationRate</code> (total) · World Bank <code>FP.CPI.TOTL.ZG</code> (consumer price inflation, latest year)',
+      src: 'Solana blockchain (<code>getInflationRate</code>) · World Bank, consumer price inflation (<code>FP.CPI.TOTL.ZG</code>)',
       fmtCountry: (v) => pct(v, 1), ladder: 'Inflation, highest first',
     },
     stockcap: {
-      id: 'exchange', num: '04', title: 'The Stock Exchange', fmt: (v) => money(v, 1), label: 'the value of every token listed in Solvania',
+      id: 'exchange', num: '04', title: 'Stock market', fmt: (v) => money(v, 1), label: 'the value of every project born on Solana',
       text: () => {
         const e = D.market.ecosystem || {}
         const ind = (D.market.industries || []).slice(0, 6)
-        return `If Solana's tokens were companies, this is what its stock exchange would be worth: ${big(e.tokens)} tokens born on Solana and tracked by CoinGecko. SOL itself, dollar coins (already in the Treasury) and tokens issued on other chains are left out, the way a country's stock market leaves out its currency and foreign listings. Its biggest industries right now:`
-          + `<div class="pills">${ind.map((i) => `<span class="pill">${esc(i.name)}<span>${money(i.mcap)} · <b class="${i.change24h >= 0 ? 'up' : 'down'}">${signed(i.change24h)}</b></span></span>`).join('')}</div>`
+        return `Think of Solana's projects as its companies. Together, the ${big(e.tokens)} tokens that started on Solana are worth this much. SOL itself, digital dollars and tokens that started on other chains aren't counted. Biggest industries:`
+          + `<div class="pills">${ind.map((i) => `<span class="pill">${esc(i.name)}<span>${money(i.mcap)}</span></span>`).join('')}</div>`
       },
-      src: 'CoinGecko API <code>/coins/markets?category=solana-ecosystem</code> and <code>/coins/categories</code> · World Bank <code>CM.MKT.LCAP.CD</code> (market cap of listed domestic companies)',
-      fmtCountry: (v) => money(v, 1), ladder: 'Stock market value',
+      src: 'CoinGecko API (<code>/coins/markets</code> Solana ecosystem, <code>/coins/{id}</code> home chain, sector categories) · World Bank, listed companies (<code>CM.MKT.LCAP.CD</code>)',
+      fmtCountry: (v) => money(v, 1), ladder: 'Stock market size',
     },
     stocktraded: {
-      id: 'streets', num: '05', title: 'The Streets', fmt: (v) => money(v, 1), label: 'traded on Solvania’s exchanges in a year, at today’s pace',
+      id: 'streets', num: '05', title: 'Trading', fmt: (v) => money(v, 1), label: 'traded on Solana in a year, at today’s pace',
       text: () => {
         const t = D.market.trade || {}, b = D.market.births
-        return `Busy streets mean a busy economy. In the last 24 hours ${money(t.volume24h)} changed hands across Solana's ${t.pools || ''} busiest trading pools. Compare that pace with how much stock each country's exchanges trade in a whole year.`
-          + `<div class="pills"><span class="pill">Transactions a day<span>${big(D.chain.txPerDay)}</span></span><span class="pill">Per second<span>${D.chain.tps ? Math.round(D.chain.tps).toLocaleString() : '—'}</span></span>${b?.perDay ? `<span class="pill">New businesses a day<span>${big(b.perDay)} trading pools</span></span>` : ''}</div>`
+        return `Busy streets mean a busy country. In the last day, ${money(t.volume24h)} changed hands on Solana's ${t.pools || 200} busiest markets. Here's that pace next to how much stock each country trades in a full year.`
+          + `<div class="pills"><span class="pill">Transactions a day<span>${big(D.chain.txPerDay)}</span></span>${b?.perDay ? `<span class="pill">New markets a day<span>${big(b.perDay)}</span></span>` : ''}</div>`
       },
-      src: 'CoinGecko API <code>/onchain/networks/solana/pools</code> (top pools by 24h volume, × 365) and <code>/onchain/networks/solana/new_pools</code> · Solana RPC <code>getRecentPerformanceSamples</code> (non-vote transactions) · World Bank <code>CM.MKT.TRAD.CD</code>',
-      fmtCountry: (v) => money(v, 1), ladder: 'Value traded per year',
+      src: 'CoinGecko API (<code>/onchain/networks/solana/pools</code>, <code>/new_pools</code>) · Solana blockchain (<code>getRecentPerformanceSamples</code>) · World Bank, stocks traded (<code>CM.MKT.TRAD.CD</code>)',
+      fmtCountry: (v) => money(v, 1), ladder: 'Trading in a year',
     },
   }
 
@@ -112,9 +114,9 @@
     const r = D.ranks[key]; if (!r) return ''
     const max = Math.max(...r.window.map((x) => x.v))
     const start = r.rank - r.window.findIndex((x) => x.iso3 === 'SOL')
-    return `<div class="ladder"><h4>${CH[key].ladder} · where Solvania sits</h4>${r.window.map((x, i) => `
+    return `<div class="ladder"><h4>${CH[key].ladder}</h4>${r.window.map((x, i) => `
       <div class="rung ${x.iso3 === 'SOL' ? 'me' : ''}"><div class="r">${start + i}</div>
-      <div class="bar"><i style="width:${Math.max(4, (x.v / max) * 100)}%"></i><span>${x.iso3 === 'SOL' ? '🏳 Solvania' : esc(x.name)}</span></div>
+      <div class="bar"><i style="width:${Math.max(4, (x.v / max) * 100)}%"></i><span>${x.iso3 === 'SOL' ? 'Solana' : esc(x.name)}</span></div>
       <div class="v">${CH[key].fmtCountry(x.v)}</div></div>`).join('')}</div>`
   }
 
@@ -138,7 +140,7 @@
   }
   function renderDetail() {
     const key = ORDER[S.index], c = CH[key], r = D.ranks[key], v = D.solvania[key]
-    $('#d-kicker').textContent = `Coin ${c.num} · Republic of Solvania`
+    $('#d-kicker').textContent = `Coin ${c.num} of 05 · If Solana were a country`
     $('#d-title').textContent = c.title
     $('#d-stat').textContent = c.fmt(v)
     $('#d-label').textContent = c.label
@@ -159,7 +161,7 @@
     $('#next').onclick = () => S.go(S.index + 1)
     $('#open').onclick = () => S.open()
     $('#back').onclick = () => S.close()
-    $('#d-share').onclick = () => { const key = ORDER[S.index], c = CH[key], r = D.ranks[key]; shareCard({ tag: c.title, big: c.fmt(D.solvania[key]), text: r ? `Solvania's ${COL[key].short.toLowerCase()} ranks #${r.rank} of ${r.of} countries${r.below ? `, ahead of ${r.below.name}` : ''}.` : c.label, name: `solvania-${c.id}`, key }) }
+    $('#d-share').onclick = () => { const key = ORDER[S.index], c = CH[key], r = D.ranks[key]; shareCard({ tag: c.title, big: c.fmt(D.solvania[key]), text: r ? `If Solana were a country, its ${COL[key].short} would rank #${r.rank} of ${r.of}${r.below ? `, just above ${r.below.name}` : ''}.` : c.label, name: `sovereign-${c.id}`, key }) }
     addEventListener('keydown', (e) => { if (e.target.tagName === 'SELECT') return; if (e.key === 'ArrowRight') S.go(S.index + 1); if (e.key === 'ArrowLeft') S.go(S.index - 1); if (e.key === 'Escape') S.close(); if (e.key === 'Enter' && !S.detail && document.activeElement === document.body) S.open() })
     plaque()
   }
@@ -168,18 +170,18 @@
   function headlines() {
     const out = []
     const r = D.ranks
-    if (r.reserves) out.push({ key: 'reserves', tag: 'Treasury', big: money(D.solvania.reserves), sub: `rank ${ord(r.reserves.rank)}`, text: `If Solvania were a country, its dollar reserves would rank ${ord(r.reserves.rank)} of ${r.reserves.of}${r.reserves.below ? `, ahead of ${r.reserves.below.name}` : ''}.` })
+    if (r.reserves) out.push({ key: 'reserves', tag: 'Digital dollars', big: money(D.solvania.reserves), sub: `#${r.reserves.rank} in the world`, text: `Solana's digital dollars would rank #${r.reserves.rank} of ${r.reserves.of} countries.${r.reserves.below ? ` That's more than ${r.reserves.below.name}.` : ''}` })
     const dep = shareBelow('deposit')
-    if (dep) out.push({ key: 'deposit', tag: 'Central bank', big: pct(D.solvania.deposit, 2), sub: 'a year', text: `Solvania pays savers more than banks do in ${pct(dep.below, 0)} of the ${dep.n} countries with data.` })
-    if (r.stockcap) out.push({ key: 'stockcap', tag: 'Stock exchange', big: money(D.solvania.stockcap), sub: `rank ${ord(r.stockcap.rank)}`, text: `Solvania's stock market would rank ${ord(r.stockcap.rank)} on earth${r.stockcap.below ? `, bigger than ${r.stockcap.below.name}'s` : ''}.` })
+    if (dep) out.push({ key: 'deposit', tag: 'Savings interest', big: pct(D.solvania.deposit, 2), sub: 'a year', text: `Solana pays savers more than banks do in ${pct(dep.below, 0)} of countries.` })
+    if (r.stockcap) out.push({ key: 'stockcap', tag: 'Stock market', big: money(D.solvania.stockcap), sub: `#${r.stockcap.rank} in the world`, text: `Solana's stock market would rank #${r.stockcap.rank} of ${r.stockcap.of}.${r.stockcap.below ? ` Bigger than ${r.stockcap.below.name}'s.` : ''}` })
     const inf = shareBelow('inflation')
-    if (inf) out.push({ key: 'inflation', tag: 'The mint', big: pct(D.solvania.inflation, 2), sub: 'new money a year', text: `Solvania's money printer runs slower than inflation in ${pct(inf.above, 0)} of countries.` })
+    if (inf) out.push({ key: 'inflation', tag: 'Money printing', big: pct(D.solvania.inflation, 2), sub: 'a year', text: `Solana prints money slower than prices rise in ${pct(inf.above, 0)} of countries.` })
     const box = $('#headlines'); box.innerHTML = ''
     for (const h of out) {
       const c = el('div', 'hl reveal', `<div class="tag">${h.tag}</div><div class="big">${h.big} <small>${h.sub}</small></div><p>${esc(h.text)}</p>`)
       c.style.setProperty('--c', COL[h.key].accent); c.style.setProperty('--c2', COL[h.key].flood)
       const b = el('button', 'share-btn', 'Share card')
-      b.onclick = () => shareCard({ tag: h.tag, big: h.big, text: h.text, key: h.key, name: `solvania-${h.tag.toLowerCase().replace(/\s+/g, '-')}` })
+      b.onclick = () => shareCard({ tag: h.tag, big: h.big, text: h.text, key: h.key, name: `sovereign-${h.tag.toLowerCase().replace(/\s+/g, '-')}` })
       const o = el('button', 'share-btn', 'See the coin'); o.style.background = 'transparent'; o.style.color = 'var(--cream)'; o.style.boxShadow = 'inset 0 0 0 1px var(--line)'
       o.onclick = () => { scrollTo({ top: 0, behavior: 'smooth' }); S.open(ORDER.indexOf(h.key)) }
       const row = el('div', ''); row.style.cssText = 'display:flex;gap:8px;margin-top:auto;flex-wrap:wrap'; row.append(b, o); c.appendChild(row); box.appendChild(c)
@@ -189,28 +191,65 @@
   function bulletin() {
     const b = D.market.births, t = new Date(D.updatedAt)
     const hh = t.toUTCString().slice(17, 22)
-    $('#bulletin').innerHTML = `At ${hh} UTC, Solvania's treasury holds <b>${money(D.solvania.reserves)}</b> in dollars, its validators pay <b>${pct(D.solvania.deposit, 2)}</b> a year to savers, `
-      + `its people made <b>${big(D.chain.txPerDay)}</b> transactions in the last day${b?.perDay ? ` and <b>${big(b.perDay)}</b> new trading pools opened for business` : ''}. `
-      + `One SOL costs <b>${localPrice(homeCur)}</b>${D.market.solChange24h != null ? `, <span class="${D.market.solChange24h >= 0 ? 'up' : 'down'}">${signed(D.market.solChange24h)}</span> on the day` : ''}.`
+    $('#bulletin').innerHTML = `Right now Solana holds <b>${money(D.solvania.reserves)}</b> in digital dollars, pays <b>${pct(D.solvania.deposit, 2)}</b> a year to savers, and handled <b>${big(D.chain.txPerDay)}</b> transactions in the last day.${b?.perDay ? ` About <b>${big(b.perDay)}</b> new markets opened today.` : ''} One SOL costs <b>${localPrice(homeCur)}</b>${D.market.solChange24h != null ? ` (<span class="${D.market.solChange24h >= 0 ? 'up' : 'down'}">${signed(D.market.solChange24h)}</span> today)` : ''}. Updated ${hh} UTC.`
   }
 
   function facts() {
     const c = D.chain
     const rows = [
-      ['Founded', '16 March 2020'], ['Currency', `SOL · ${localPrice(homeCur)}`], ['Head of state', 'None'],
-      ['Book-keepers', `${big(c.validators)} validators`], ['Central bank rate', pct(c.stakingYieldPct, 2)], ['Money printing', `${pct(c.inflationPct, 2)} a year`],
-      ['Dollar reserves', money(c.dollarReserves)], ['Transactions a day', big(c.txPerDay)], ['Share of the crypto world', pct(D.market.solShareOfCrypto, 1)],
+      ['Founded', '16 March 2020'], ['Money', `SOL · ${localPrice(homeCur)}`], ['Leader', 'Nobody'],
+      ['Record keepers', `${big(c.validators)} validators`], ['Interest on savings', pct(c.stakingYieldPct, 2)], ['Money printing', `${pct(c.inflationPct, 2)} a year`],
+      ['Digital dollars', money(c.dollarReserves)], ['Transactions a day', big(c.txPerDay)], ['Share of all crypto', pct(D.market.solShareOfCrypto, 1)],
     ]
     $('#facts').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('') 
   }
 
+  // ---------- rank moves + race ----------
+  const ago = (t) => { const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago` }
+  function moves() {
+    const ev = (D.events || []).slice(0, 8)
+    $('#moves-body').innerHTML = ev.length
+      ? ev.map((e) => `<div class="move ${e.up ? 'up' : 'down'}"><div class="arrow">${e.up ? '↑' : '↓'}</div><div class="txt">${esc(e.text)}</div><div class="when">${ago(e.t)}</div></div>`).join('')
+      : `<div class="empty">No rank changes yet. Solana is holding its place on every table. The race below shows how close the next move is.</div>`
+    const R = D.race || {}
+    $('#race-body').innerHTML = ORDER.filter((k) => R[k]).map((k) => {
+      const r = R[k], f = CH[k].fmtCountry
+      const nxt = r.next, bh = r.behind
+      const close = nxt && bh ? Math.max(4, Math.min(96, (bh.gap / (bh.gap + nxt.gap)) * 100)) : 50
+      const up = k === 'inflation' ? (nxt ? `<div class="ln">Faster printer next: <b>${esc(nxt.name)}</b> at ${f(nxt.v)}</div>` : '') : (nxt ? `<div class="ln">To pass <b>${esc(nxt.name)}</b>: ${f(Math.abs(nxt.gap))} more</div>` : '<div class="ln"><b>Top of the table</b></div>')
+      const dn = k === 'inflation' ? (bh ? `<div class="ln">Slower printer behind: <b>${esc(bh.name)}</b> at ${f(bh.v)}</div>` : '') : (bh ? `<div class="ln"><b>${esc(bh.name)}</b> is ${f(Math.abs(bh.gap))} behind</div>` : '')
+      return `<div class="rc reveal"><div class="t">${CH[k].title}</div><div class="rk">#${r.rank} <small>of ${r.of}</small></div>${up}<div class="bar"><i style="width:${close}%"></i></div>${dn}</div>`
+    }).join('')
+  }
+
+  // ---------- weekly report ----------
+  function weekly() {
+    const r = D.report
+    if (!r) { $('#weekly-body').innerHTML = '<p>The first weekly report is being written.</p>'; return }
+    $('#weekly-body').innerHTML = `<h3>${esc(r.title)}</h3>${r.lines.map((l) => `<p>${esc(l)}</p>`).join('')}<div class="actions"><button class="share-btn" id="copy-thread">Copy as an X thread</button><button class="share-btn" id="post-x" style="background:transparent;color:var(--cream);box-shadow:inset 0 0 0 1px var(--line)">Post the first line on X</button></div>`
+    const thread = r.thread.map((t, i) => `${i + 1}/${r.thread.length} ${t}`).join('\n\n') + `\n\n${location.href.split('#')[0]}`
+    $('#copy-thread').onclick = async () => { try { await navigator.clipboard.writeText(thread); toast('Thread copied') } catch { toast('Could not copy') } }
+    $('#post-x').onclick = () => open(`https://x.com/intent/post?text=${encodeURIComponent(r.thread[0] + ' ' + location.href.split('#')[0])}`, '_blank')
+  }
+
+  // ---------- embeds ----------
+  function embeds() {
+    const base = location.href.split('#')[0].replace(/index\.html$/, '')
+    $('#embed-body').innerHTML = ORDER.filter((k) => D.ranks[k]).map((k) => `<div class="emb"><img src="badge/${k}.svg?t=${Date.parse(D.updatedAt)}" alt="Solana ${CH[k].title} rank" /><button class="share-btn" data-k="${k}">Copy embed code</button></div>`).join('')
+    $('#embed-body').querySelectorAll('button').forEach((b) => b.onclick = async () => {
+      const k = b.dataset.k
+      const code = `<a href="${base}" title="If Solana were a country · data by CoinGecko API"><img src="${base}badge/${k}.svg" alt="Solana ${CH[k].title} rank, live" /></a>`
+      try { await navigator.clipboard.writeText(code); toast('Embed code copied') } catch { toast('Could not copy') }
+    })
+  }
+
   // ---------- versus ----------
   const VS = [
-    { k: 'reserves', label: 'Dollar reserves', note: 'stablecoins vs foreign reserves', better: 'hi' },
-    { k: 'deposit', label: 'Interest for savers', note: 'staking vs bank deposits', better: 'hi' },
-    { k: 'inflation', label: 'Inflation', note: 'new SOL vs consumer prices', better: 'lo' },
-    { k: 'stockcap', label: 'Stock market', note: 'tokens vs listed companies', better: 'hi' },
-    { k: 'stocktraded', label: 'Trading in a year', note: 'on-chain vs stock exchange', better: 'hi' },
+    { k: 'reserves', label: 'Dollar savings', note: 'digital dollars vs reserves', better: 'hi' },
+    { k: 'deposit', label: 'Interest on savings', note: 'staking vs bank savings', better: 'hi' },
+    { k: 'inflation', label: 'Money printing', note: 'new SOL vs rising prices', better: 'lo' },
+    { k: 'stockcap', label: 'Stock market', note: 'projects vs companies', better: 'hi' },
+    { k: 'stocktraded', label: 'Trading in a year', note: 'Solana vs stock exchange', better: 'hi' },
   ]
   function versus() {
     const iso = $('#country').value
@@ -226,11 +265,11 @@
         <div class="a ${w === 'a' ? 'win' : ''}">${f(me)}</div><div class="b ${w === 'b' ? 'win' : ''}">${them != null ? f(them) : '<span style="color:var(--muted);font-size:15px">no data</span>'}</div></div>`
     })
     const ctx = []
-    if (c.gdp) ctx.push(`${c.name}'s whole economy (GDP) is ${money(c.gdp.v)}; Solvania's dollar reserves equal ${pct((D.solvania.reserves / c.gdp.v) * 100, 1)} of it.`)
+    if (c.gdp) ctx.push(`${c.name}'s whole economy is worth ${money(c.gdp.v)} a year.`)
     const cur = c.currency && D.currencies?.[c.currency]
-    if (cur) ctx.push(`This year a dollar got ${cur.dollarChange1y >= 0 ? `${pct(cur.dollarChange1y)} more expensive` : `${pct(-cur.dollarChange1y)} cheaper`} in ${c.currency.toUpperCase()}, and SOL moved ${signed(cur.solChange1y)} in ${c.currency.toUpperCase()}.`)
-    $('#versus-body').innerHTML = `<div class="vs"><div class="vs-head"><div></div><div>🏳 Solvania</div><div>${esc(c.name)}</div></div>${rows.join('')}
-      <div class="vs-sum">Solvania beats ${esc(c.name)} on <b>${wins} of ${total}</b>. ${ctx.map(esc).join(' ')}</div></div>`
+    if (cur) ctx.push(`This year a dollar got ${cur.dollarChange1y >= 0 ? `${pct(cur.dollarChange1y)} more expensive` : `${pct(-cur.dollarChange1y)} cheaper`} in ${c.currency.toUpperCase()}.`)
+    $('#versus-body').innerHTML = `<div class="vs"><div class="vs-head"><div></div><div>Solana</div><div>${esc(c.name)}</div></div>${rows.join('')}
+      <div class="vs-sum">Solana wins <b>${wins} of ${total}</b> against ${esc(c.name)}. ${ctx.map(esc).join(' ')}</div></div>`
     versus.last = { c, wins, total }
   }
 
@@ -276,10 +315,10 @@
     for (const yy of [-44, 0, 44]) { x.beginPath(); x.moveTo(-70 + (yy === 0 ? -14 : 0), yy - 14); x.lineTo(60, yy - 14); x.lineTo(40 + (yy === 0 ? 30 : 0), yy + 14); x.lineTo(-90, yy + 14); x.fill() }
     x.restore()
     try { x.drawImage(flagImg, 1010, 60, 120, 80) } catch {}
-    x.fillStyle = '#fff'; x.font = '800 22px Inter'; x.fillText(`THE REPUBLIC OF SOLVANIA · ${tag.toUpperCase()}`, 70, 100)
+    x.fillStyle = '#fff'; x.font = '800 22px Inter'; x.fillText(`SOVEREIGN · IF SOLANA WERE A COUNTRY · ${tag.toUpperCase()}`, 70, 100)
     x.fillStyle = '#fff'; x.font = '150px Anton'; x.fillText(bigText, 64, 280)
     x.font = 'italic 600 38px Fraunces'; wrapText(x, text, 70, 370, 620, 52)
-    x.fillStyle = 'rgba(255,255,255,.75)'; x.font = '500 21px Inter'; x.fillText('Solana, measured like a nation · Data by CoinGecko API · Solana mainnet · World Bank', 70, 625)
+    x.fillStyle = 'rgba(255,255,255,.75)'; x.font = '500 21px Inter'; x.fillText('Sovereign · Data by CoinGecko API · Solana blockchain · World Bank', 70, 625)
     return cv
   }
   async function shareCanvas(cv, name, text) {
@@ -322,11 +361,11 @@
     await fontsReady()
     const cv = $('#passport-card'), x = cv.getContext('2d'), W = 1200, H = 760
     x.clearRect(0, 0, W, H)
-    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0F5C45'); g.addColorStop(1, '#0A3F30')
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#2A2117'); g.addColorStop(1, '#0D0B08')
     x.fillStyle = g; x.beginPath(); x.roundRect(0, 0, W, H, 36); x.fill()
     x.strokeStyle = 'rgba(217,165,33,.55)'; x.lineWidth = 3; x.beginPath(); x.roundRect(26, 26, W - 52, H - 52, 24); x.stroke()
     for (let i = 0; i < 14; i++) { x.strokeStyle = 'rgba(255,255,255,.04)'; x.beginPath(); x.arc(W - 160, 160, 40 + i * 26, 0, Math.PI * 2); x.stroke() }
-    x.fillStyle = '#D9A521'; x.font = '700 24px Inter'; x.fillText('REPUBLIC OF SOLVANIA · PASSPORT', 70, 96)
+    x.fillStyle = '#D9A521'; x.font = '700 24px Inter'; x.fillText('SOVEREIGN · PASSPORT OF SOLANA', 70, 96)
     x.fillStyle = '#F5EFE3'; x.font = 'italic 600 74px Fraunces'; x.fillText(p ? 'Citizen' : 'Specimen', 70, 190)
     try { x.drawImage(flagImg, W - 250, 120, 180, 120) } catch {}
     const rows = p ? [
@@ -356,7 +395,7 @@
     const btn = $('#connect'); btn.disabled = true; btn.textContent = 'Waiting for your wallet…'
     try {
       const res = await w.connect(); const pk = (res?.publicKey || w.publicKey).toString()
-      const msg = `Solvania citizenship\nwallet: ${pk}\nissued: ${new Date().toISOString()}\nThis signature costs nothing and moves no funds.`
+      const msg = `Sovereign: citizen of Solana\nwallet: ${pk}\nissued: ${new Date().toISOString()}\nThis signature costs nothing and moves no funds.`
       const signed = await w.signMessage(new TextEncoder().encode(msg), 'utf8')
       const sigBytes = signed?.signature || signed
       const sig = Array.from(sigBytes instanceof Uint8Array ? sigBytes : new Uint8Array(sigBytes)).map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -372,12 +411,12 @@
   // ---------- method ----------
   function method() {
     const items = [
-      ['Why treat Solana like a country?', 'Because it already has the parts: its own money (SOL), dollar reserves (stablecoins), interest (staking), a money printer (inflation), companies (tokens) and markets (DEX pools). Economists have measured countries this way for decades. We use the same yardsticks so the numbers mean something to everyone.'],
-      ['Where the Solana numbers come from', 'Treasury, interest, inflation, supply, validators and transactions are read directly from Solana mainnet with RPC calls every hour. Prices, the token stock market, industries, trading volume and new pools come from the CoinGecko API (including its on-chain DEX data for Solana).'],
-      ['Where the country numbers come from', 'The World Bank Open Data API: total reserves, deposit interest rates, consumer price inflation, stock market value and stocks traded. For each country we use the most recent year it has published, which is shown next to every comparison.'],
-      ['What these comparisons are not', 'A stablecoin is not a central bank reserve, staking is not a bank account and token supply growth is not consumer inflation. They play the same role in Solvania\'s economy, which is why we line them up, but read them as a mirror, not a like-for-like audit. Nothing here is financial advice.'],
+      ['Why a country?', 'Countries and Solana share the same basics: money, savings, interest, money printing, companies and trade. Putting Solana next to real countries makes its numbers easy to understand, even if you have never used crypto.'],
+      ['Where Solana\'s numbers come from', 'Digital dollars, interest, money printing and transactions come straight from the Solana blockchain. Prices, projects, trading and new markets come from the CoinGecko API. Everything updates every hour.'],
+      ['Where country numbers come from', 'The World Bank. For each country we use the latest year it has published, and show that year next to every comparison.'],
+      ['Keep in mind', 'These are side-by-side comparisons, not exact matches. Digital dollars are not a central bank\'s reserves, and staking is not a bank account. They do the same job, so we put them together. Not financial advice.'],
       ['Freshness', `This edition was built on ${D ? new Date(D.updatedAt).toUTCString() : '—'} using ${D ? `${D.calls.coingecko} CoinGecko, ${D.calls.solana} Solana and ${D.calls.worldbank} World Bank calls` : '—'}.${D?.errors?.length ? ` ${D.errors.length} source(s) were unavailable this hour; their last good value is shown.` : ''}`],
-      ['Open source', 'The full pipeline and site are on GitHub. The CoinGecko key lives only in GitHub Secrets and never reaches your browser.'],
+      ['Open source', 'All the code is on GitHub. The CoinGecko key stays in GitHub Secrets and never reaches your browser.'],
     ]
     $('#method-body').innerHTML = items.map(([t, b]) => `<div class="m reveal"><b>${t}</b>${b}</div>`).join('')
   }
@@ -407,10 +446,10 @@
     const sel = $('#country')
     D.countries.filter((c) => VS.some((r) => c[r.k])).sort((a, b) => a.name.localeCompare(b.name)).forEach((c) => sel.appendChild(new Option(c.name, c.iso3)))
     sel.value = home?.iso3 || 'USA'; sel.onchange = versus; versus()
-    $('#share-versus').onclick = () => { const v = versus.last; if (v) shareCard({ tag: 'vs ' + v.c.name, big: `${v.wins}–${v.total - v.wins}`, text: `Solvania vs ${v.c.name}: Solana beats ${v.c.name} on ${v.wins} of ${v.total} national numbers.`, name: 'solvania-vs-' + v.c.iso3.toLowerCase() }) }
-    moneyBoard(); method(); reveal()
+    $('#share-versus').onclick = () => { const v = versus.last; if (v) shareCard({ tag: 'vs ' + v.c.name, big: `${v.wins}–${v.total - v.wins}`, text: `If Solana were a country, it would beat ${v.c.name} on ${v.wins} of ${v.total} national numbers.`, name: 'sovereign-vs-' + v.c.iso3.toLowerCase() }) }
+    moves(); weekly(); embeds(); moneyBoard(); method(); reveal()
     $('#connect').onclick = connect
-    $('#share-passport').onclick = () => shareCanvas($('#passport-card'), 'solvania-passport', 'I just got my Solvania passport.')
+    $('#share-passport').onclick = () => shareCanvas($('#passport-card'), 'sovereign-passport', 'I just got my Solana passport.')
   }
   init()
 })()

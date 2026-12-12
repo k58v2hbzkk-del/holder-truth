@@ -1,4 +1,4 @@
-// Solvania · the mint. Five national numbers minted as 3D coins (three.js), floating in a lineup.
+// Sovereign · the mint. Five national numbers minted as 3D coins (three.js), floating in a lineup.
 // The selected coin swings forward; opening it floods the stage with its colour (state lives in app.js: window.SOLV).
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -70,7 +70,7 @@ function faceTexture(face, back = false) {
   const ink = rgb(mix(m, [0, 0, 0], 0.68))
   x.fillStyle = ink
   if (!back) {
-    arcText(x, 'REPUBLIC OF SOLVANIA', FACE * 0.395, -Math.PI / 2, 1, 50)
+    arcText(x, 'IF SOLANA WERE A COUNTRY', FACE * 0.395, -Math.PI / 2, 1, 46)
     arcText(x, face.title.toUpperCase(), FACE * 0.395, Math.PI / 2, -1, 50)
     emblem(x, FACE / 2, FACE * 0.385, 34, ink)
     x.textAlign = 'center'; x.textBaseline = 'middle'
@@ -79,7 +79,7 @@ function faceTexture(face, back = false) {
     x.fillText(face.value, FACE / 2, FACE * 0.56)
     x.font = '700 34px Inter, sans-serif'; x.fillText(`COIN ${face.num}`, FACE / 2, FACE * 0.68)
   } else {
-    arcText(x, 'SOLANA, MEASURED LIKE A NATION', FACE * 0.395, -Math.PI / 2, 1, 44)
+    arcText(x, 'SOVEREIGN · SOLANA', FACE * 0.395, -Math.PI / 2, 1, 50)
     arcText(x, 'MMXXVI', FACE * 0.395, Math.PI / 2, -1, 50)
     emblem(x, FACE / 2, FACE / 2, 70, ink)
   }
@@ -97,7 +97,7 @@ const ridge = (() => {
 })()
 
 // ---------- coins ----------
-const DEFAULT = [['The Treasury', '#D9A521', '01'], ['The Central Bank', '#2F9D73', '02'], ['The Mint', '#C8673A', '03'], ['The Stock Exchange', '#C9C9CF', '04'], ['The Streets', '#E07B2E', '05']]
+const DEFAULT = [['Digital dollars', '#E2B33A', '01'], ['Savings interest', '#CFA233', '02'], ['Money printing', '#C4913A', '03'], ['Stock market', '#D8B65A', '04'], ['Trading', '#B98A2E', '05']]
 const TILT = [0.28, -0.2, 0.34, -0.3, 0.22]
 const geo = new THREE.CylinderGeometry(1, 1, 0.15, 160, 1, true)
 geo.rotateX(Math.PI / 2)

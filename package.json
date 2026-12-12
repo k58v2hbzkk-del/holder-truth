@@ -1,8 +1,8 @@
 {
-  "name": "solvania",
+  "name": "sovereign",
   "version": "1.0.0",
   "private": true,
-  "description": "Solana, measured like a nation. A live country report built from CoinGecko API data, the Solana chain and the World Bank.",
+  "description": "If Solana were a country. A live country report built from CoinGecko API data, the Solana chain and the World Bank.",
   "type": "module",
   "scripts": {
     "build": "node --env-file-if-exists=.env scripts/build-data.mjs",

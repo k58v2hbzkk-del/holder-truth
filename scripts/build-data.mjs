@@ -1,7 +1,7 @@
-// Solvania data builder.
+// Sovereign data builder.
 // Runs on GitHub Actions every hour. Pulls Solana's numbers from the CoinGecko API and
 // straight from the Solana chain, pulls real countries' numbers from the World Bank,
-// ranks Solana ("Solvania") among the countries and writes site/data.json.
+// ranks Solana among the countries and writes site/data.json.
 // Every number keeps a note of where it came from.
 
 import { writeFile, readFile, mkdir } from 'node:fs/promises'
@@ -12,6 +12,7 @@ const RPC = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
 const OUT = process.env.OUT || 'site/data.json'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const usd = (v) => { const a = Math.abs(v); return a >= 1e12 ? `$${(v / 1e12).toFixed(2)}T` : a >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : a >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${Math.round(v).toLocaleString('en-US')}` }
 const errors = []
 const calls = { coingecko: 0, solana: 0, worldbank: 0 }
 
@@ -136,7 +137,7 @@ async function main() {
       if (!rows || rows.length < 250) break
     }
   }
-  // Only tokens whose home chain is Solana count as Solvania's companies. Tokens issued on another chain
+  // Only tokens whose home chain is Solana count as Solana's companies. Tokens issued on another chain
   // first (LINK, tokenised funds, gold tokens…) are foreign listings. Home chain = CoinGecko's
   // asset_platform_id, looked up for the biggest candidates and cached between editions; smaller tokens
   // count when Solana is the only chain CoinGecko lists for them.
@@ -279,7 +280,7 @@ async function main() {
     return row
   }).filter((c) => Object.keys(IND).some((k) => c[k]))
 
-  // ---------------- Solvania's numbers & ranks ----------------
+  // ---------------- Solana's numbers & ranks ----------------
   const solvania = {
     reserves: dollarReserves || null,
     inflation: inflationPct,
@@ -293,14 +294,43 @@ async function main() {
     const me = solvania[k]
     if (me == null) continue
     const list = countries.filter((c) => c[k]).map((c) => ({ iso3: c.iso3, name: c.name, v: c[k].v, year: c[k].year }))
-    list.push({ iso3: 'SOL', name: 'Solvania', v: me, year: new Date().getUTCFullYear() })
+    list.push({ iso3: 'SOL', name: 'Solana', v: me, year: new Date().getUTCFullYear() })
     list.sort((a, b) => (higherIsBigger[k] ? b.v - a.v : a.v - b.v))
     const pos = list.findIndex((x) => x.iso3 === 'SOL')
     ranks[k] = { rank: pos + 1, of: list.length, above: list[pos - 1] || null, below: list[pos + 1] || null, window: list.slice(Math.max(0, pos - 6), pos + 7) }
   }
 
+  // ---------------- rank moves, race board ----------------
+  const LABEL = { reserves: 'dollar reserves', deposit: 'interest paid to savers', inflation: 'money printing', stockcap: 'stock market value', stocktraded: 'trading volume' }
+  const FMT = { reserves: (v) => usd(v), deposit: (v) => `${v.toFixed(2)}%`, inflation: (v) => `${v.toFixed(2)}%`, stockcap: (v) => usd(v), stocktraded: (v) => usd(v) }
+  const race = {}
+  for (const [k, r] of Object.entries(ranks)) {
+    const me = solvania[k]
+    race[k] = {
+      label: LABEL[k], rank: r.rank, of: r.of,
+      next: r.above ? { name: r.above.name, v: r.above.v, gap: r.above.v - me, gapPct: ((r.above.v - me) / Math.abs(me)) * 100 } : null,
+      behind: r.below ? { name: r.below.name, v: r.below.v, gap: me - r.below.v, gapPct: ((me - r.below.v) / Math.abs(me)) * 100 } : null,
+    }
+  }
+  const nowIso = new Date().toISOString()
+  const prevSnap = prev?.rankSnap || {}
+  const events = []
+  for (const [k, r] of Object.entries(ranks)) {
+    const was = prevSnap[k]
+    if (!was || was.rank === r.rank) continue
+    const up = r.rank < was.rank
+    const country = up ? r.below?.name : r.above?.name
+    const jump = Math.abs(was.rank - r.rank)
+    let text
+    if (k === 'inflation') text = up ? `Solana's money printing is now faster than ${country}'s inflation (#${was.rank} → #${r.rank})` : `Solana's money printing is now slower than ${country}'s inflation (#${was.rank} → #${r.rank})`
+    else text = up ? `Solana overtook ${country}${jump > 1 ? ` and ${jump - 1} more` : ''} in ${LABEL[k]} (#${was.rank} → #${r.rank})` : `${country}${jump > 1 ? ` and ${jump - 1} more` : ''} overtook Solana in ${LABEL[k]} (#${was.rank} → #${r.rank})`
+    events.push({ t: nowIso, k, from: was.rank, to: r.rank, up, country, text, value: FMT[k](solvania[k]) })
+  }
+  const allEvents = [...events, ...(Array.isArray(prev?.events) ? prev.events : [])].slice(0, 80)
+  const rankSnap = Object.fromEntries(Object.entries(ranks).map(([k, r]) => [k, { rank: r.rank, of: r.of }]))
+
   const data = {
-    name: 'Solvania',
+    name: 'Sovereign',
     updatedAt: new Date().toISOString(),
     buildSeconds: Math.round((Date.now() - t0) / 1000),
     calls,
@@ -326,6 +356,9 @@ async function main() {
     ranks,
     countries,
     homeChain,
+    race,
+    events: allEvents,
+    rankSnap,
   }
 
   // keep last good values if this run lost a source
@@ -339,6 +372,51 @@ async function main() {
   const hist = Array.isArray(prev?.history) ? prev.history : []
   hist.push({ t: data.updatedAt, sol: solUsd, reserves: data.solvania.reserves, yield: stakingYieldPct, inflation: inflationPct, txPerDay })
   data.history = hist.slice(-24 * 30)
+
+  // ---------------- weekly report ----------------
+  const weekAgo = Date.now() - 7 * 864e5
+  const base = data.history.find((h) => Date.parse(h.t) >= weekAgo) || data.history[0]
+  const cur = data.history[data.history.length - 1]
+  const ch = (a, b) => (a != null && b != null && b !== 0 ? ((a - b) / Math.abs(b)) * 100 : null)
+  const sgn = (v) => (v == null ? 'n/a' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`)
+  const weekEvents = allEvents.filter((e) => Date.parse(e.t) >= weekAgo)
+  const sinceLabel = base ? new Date(base.t).toUTCString().slice(5, 16) : ''
+  const lead = Object.entries(race).filter(([, r]) => r.next).sort((a, b) => a[1].next.gapPct - b[1].next.gapPct)[0]
+  const report = {
+    title: `The State of Solana · ${new Date().toUTCString().slice(5, 16)}`,
+    since: base?.t || null,
+    lines: [
+      `Since ${sinceLabel}, SOL moved ${sgn(ch(cur.sol, base?.sol))} and the dollars held on Solana moved ${sgn(ch(cur.reserves, base?.reserves))}, to ${usd(solvania.reserves)}.`,
+      ranks.reserves ? `If Solana were a country, its dollar reserves would rank #${ranks.reserves.rank} of ${ranks.reserves.of}, between ${ranks.reserves.above?.name} and ${ranks.reserves.below?.name}.` : null,
+      stakingYieldPct != null ? `Its "central bank" pays ${stakingYieldPct.toFixed(2)}% a year to stakers, while new SOL is printed at ${inflationPct.toFixed(2)}% a year.` : null,
+      weekEvents.length ? `${weekEvents.length} rank move${weekEvents.length > 1 ? 's' : ''} this week. Latest: ${weekEvents[0].text}.` : 'No rank changes this week: Solana held its place on every table.',
+      lead ? `Closest race: Solana needs ${FMT[lead[0]](Math.abs(lead[1].next.gap))} more ${LABEL[lead[0]]} (${lead[1].next.gapPct.toFixed(1)}%) to pass ${lead[1].next.name}.` : null,
+      txPerDay ? `Its people made ${Math.round(txPerDay / 1e6)} million transactions a day${births?.perDay ? `, and about ${Math.round(births.perDay / 1000)}K new trading pools opened every day` : ''}.` : null,
+    ].filter(Boolean),
+  }
+  report.thread = [
+    `If Solana were a country, how would it rank? This week's State of Solana 🧵`,
+    ...report.lines,
+    `Live country report, refreshed hourly from CoinGecko API, the Solana chain and the World Bank.`,
+  ]
+  data.report = report
+
+  // ---------------- feeds and badges ----------------
+  const SITE = process.env.SITE_URL || 'https://k58v2hbzkk-del.github.io/solvania/'
+  const dir = OUT.split('/').slice(0, -1).join('/') || '.'
+  await mkdir(`${dir}/badge`, { recursive: true })
+  const xmlEsc = (t) => String(t).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]))
+  await writeFile(`${dir}/moves.json`, JSON.stringify({ updatedAt: data.updatedAt, source: 'Sovereign · data by CoinGecko API, Solana mainnet, World Bank', moves: allEvents }, null, 1))
+  const items = allEvents.slice(0, 40).map((e) => `<item><title>${xmlEsc(e.text)}</title><link>${SITE}#moves</link><guid isPermaLink="false">${e.k}-${e.t}-${e.to}</guid><pubDate>${new Date(e.t).toUTCString()}</pubDate></item>`).join('')
+  await writeFile(`${dir}/moves.xml`, `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Sovereign · Solana's rank moves</title><link>${SITE}</link><description>Every time Solana passes, or is passed by, a country. Data by CoinGecko API, Solana mainnet and the World Bank.</description>${items}</channel></rss>`)
+  const BADGE = { reserves: 'Dollar reserves', deposit: 'Interest to savers', inflation: 'Money printing', stockcap: 'Stock market', stocktraded: 'Trading volume' }
+  const COLR = { reserves: '#D9A521', deposit: '#2F9D73', inflation: '#C8673A', stockcap: '#9A4FB8', stocktraded: '#E07B2E' }
+  for (const [k, r] of Object.entries(ranks)) {
+    const left = `Solana · ${BADGE[k]}`, right = `#${r.rank} of ${r.of} · ${FMT[k](solvania[k])}`
+    const lw = Math.round(left.length * 6.6 + 22), rw = Math.round(right.length * 6.9 + 22), w = lw + rw
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="24" role="img" aria-label="${xmlEsc(left)}: ${xmlEsc(right)}"><title>${xmlEsc(left)}: ${xmlEsc(right)} (Sovereign, data by CoinGecko API)</title><rect rx="5" width="${w}" height="24" fill="#15120E"/><rect rx="5" x="${lw}" width="${rw}" height="24" fill="${COLR[k]}"/><rect x="${lw}" width="6" height="24" fill="${COLR[k]}"/><g font-family="Inter,Verdana,sans-serif" font-size="12" font-weight="700"><text x="11" y="16" fill="#F3ECDF">${xmlEsc(left)}</text><text x="${lw + 11}" y="16" fill="#0D0C0B">${xmlEsc(right)}</text></g></svg>`
+    await writeFile(`${dir}/badge/${k}.svg`, svg)
+  }
 
   await mkdir(OUT.split('/').slice(0, -1).join('/') || '.', { recursive: true })
   await writeFile(OUT, JSON.stringify(data))
