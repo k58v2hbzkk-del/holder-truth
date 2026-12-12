@@ -150,7 +150,7 @@ async function main() {
   })
   const homeChain = { ...(prev?.homeChain || {}) }
   const isHome = (r) => (homeChain[r.id] !== undefined ? homeChain[r.id] === 'solana' : solanaOnly.size ? solanaOnly.has(r.id) : true)
-  const isListed = (r) => r.market_cap && !exclude.has(r.id) && !/wrapped|bridged|\(wormhole\)|\(portal\)|staked sol/i.test(r.name || '') && isHome(r)
+  const isListed = (r) => r.market_cap && !exclude.has(r.id) && !/usd/i.test(r.symbol || '') && !/wrapped|bridged|\(wormhole\)|\(portal\)|staked sol/i.test(r.name || '') && isHome(r)
   let ecosystem = null
   const ecoIds = new Map()
   await safe('cg coins/markets solana-ecosystem', async () => {
